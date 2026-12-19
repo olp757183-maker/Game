@@ -165,7 +165,12 @@ export class SpyfallClient {
     const isRevealedPhase = s.phase === 'ROUND_END' || s.phase === 'FINISHED';
     const remainingInitial = s.turnDeadline ? Math.max(0, Math.ceil((s.turnDeadline - (s.serverTime || Date.now())) / 1000)) : 0;
 
-    // Preserve active input focus value before re-render
+    // Preserve active input focus, value & caret position before re-render
+    const activeEl = document.activeElement;
+    const focusedInputId = (activeEl && (activeEl.id === 'spy-question-input' || activeEl.id === 'spy-answer-input')) ? activeEl.id : null;
+    const focusedSelStart = focusedInputId ? activeEl.selectionStart : null;
+    const focusedSelEnd = focusedInputId ? activeEl.selectionEnd : null;
+
     const existingQInput = this.container.querySelector('#spy-question-input');
     if (existingQInput) this.draftQuestion = existingQInput.value;
     const existingAInput = this.container.querySelector('#spy-answer-input');
@@ -443,6 +448,19 @@ export class SpyfallClient {
     `;
 
     this.bindDOMEvents();
+
+    // Restore focus & cursor seamlessly if user was typing a question/answer
+    if (focusedInputId) {
+      const restored = this.container.querySelector(`#${focusedInputId}`);
+      if (restored) {
+        restored.focus();
+        try {
+          if (focusedSelStart !== null && focusedSelEnd !== null) {
+            restored.setSelectionRange(focusedSelStart, focusedSelEnd);
+          }
+        } catch {}
+      }
+    }
   }
 
   bindDOMEvents() {

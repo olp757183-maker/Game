@@ -133,6 +133,9 @@ export const ar = {
   spyCategoryRule: "فئة المواضيع السرية",
   spyRoundTimeRule: "مدة الجولة (مرحلة الأسئلة)",
   spyRoundsRule: "عدد الجولات",
+  zombieWeaponRule: "سلاح البداية",
+  zombieDiffRule: "مستوى الصعوبة",
+  zombieNightRule: "تفعيل الإضاءة الليلية والكشافات التكتيكية",
   targetScoreRule: "نقاط الفوز بالمباراة",
   turnTimerRule: "مؤقت الدور",
   secondsLabel: "ثانية",
@@ -176,6 +179,9 @@ export const ar = {
   gameSpyfallTitle: "الجاسوس / برا السالفة",
   gameSpyfallMeta: "3-12 لاعب • 5 فئات • ذكاء وخداع",
   gameSpyfallPlayers: "3-12 لاعب",
+  gameZombieTitle: "المنطقة الميتة (زومبي)",
+  gameZombieMeta: "1-4 لاعبين • ترقيات حية • 10 أسلحة وزعماء",
+  gameZombiePlayers: "1-4 لاعبين",
 
   // Auth Extended
   orLoginWithAccount: "أو تسجيل الدخول بالحساب",

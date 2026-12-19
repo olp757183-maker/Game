@@ -340,7 +340,7 @@ async function runAll() {
   await test('Game Registry: Baloot and Cards are rejected and not supported', () => {
     assert.strictEqual(validateGameType('baloot').valid, false);
     assert.strictEqual(validateGameType('cards').valid, false);
-    assert.deepStrictEqual(Object.values(GAME_TYPES).sort(), ['battleship', 'chess', 'domino', 'draw', 'spyfall', 'uno'].sort());
+    assert.deepStrictEqual(Object.values(GAME_TYPES).sort(), ['battleship', 'chess', 'domino', 'draw', 'spyfall', 'uno', 'zombie'].sort());
   });
 
   await test('Room Creation: Attempting to create Baloot or Cards room is forbidden by validation', () => {

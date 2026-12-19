@@ -1,0 +1,14 @@
+node_modules
+.git
+.vscode
+data
+tests
+*.log
+.env
+.env.local
+1.md
+2.js
+3.html
+client/uploads/*
+!client/uploads/.gitkeep
+!client/uploads/skins/.gitkeep

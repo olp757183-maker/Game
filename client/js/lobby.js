@@ -22,7 +22,8 @@ const GAME_PLAYERS_CONFIG = {
   domino: { min: 2, max: 4, options: [2, 3, 4], default: 4 },
   draw: { min: 2, max: 10, options: [2, 4, 6, 8, 10], default: 6 },
   battleship: { min: 2, max: 2, options: [2], default: 2 },
-  spyfall: { min: 3, max: 12, options: [3, 4, 6, 8, 10, 12], default: 6 }
+  spyfall: { min: 3, max: 12, options: [3, 4, 6, 8, 10, 12], default: 6 },
+  zombie: { min: 1, max: 4, options: [1, 2, 3, 4], default: 4 }
 };
 
 document.addEventListener('DOMContentLoaded', async () => {
@@ -336,7 +337,9 @@ function updatePlayerCountGrid(gameType) {
   const config = GAME_PLAYERS_CONFIG[gameType] || { min: 2, max: 4, options: [2, 3, 4], default: 4 };
   const allCounts = gameType === 'draw'
     ? [2, 4, 6, 8, 10]
-    : (gameType === 'spyfall' ? [3, 4, 6, 8, 10, 12] : [2, 3, 4, 6, 8]);
+    : (gameType === 'spyfall'
+        ? [3, 4, 6, 8, 10, 12]
+        : (gameType === 'zombie' ? [1, 2, 3, 4] : [2, 3, 4, 6, 8]));
 
   let currentVal = parseInt(hiddenInput.value, 10);
   if (!config.options.includes(currentVal)) {
@@ -623,6 +626,43 @@ function updateRulesEditorFields(gameType) {
         </div>
       </div>
     `;
+  } else if (gameType === 'zombie') {
+    container.innerHTML = `
+      <div class="rules-accordion">
+        <div class="accordion-item open">
+          <button type="button" class="accordion-header">
+            <span>☣️ إعدادات المنطقة الميتة (Dead Zone)</span>
+            <span class="accordion-icon">▼</span>
+          </button>
+          <div class="accordion-content">
+            <div class="form-group">
+              <label class="form-label" for="rule-zombie-weapon">${i18n.t('zombieWeaponRule')}:</label>
+              <select id="rule-zombie-weapon" class="form-control">
+                <option value="m4a1" selected>🔫 بندقية M4A1 (متوازنة)</option>
+                <option value="shotgun">💥 شوتجن Benelli M4</option>
+                <option value="sniper">🎯 قناصة باريت .50</option>
+                <option value="flamethrower">🔥 قاذف اللهب</option>
+                <option value="minigun">🌀 رشاش M134 ثقيل</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="rule-zombie-diff">${i18n.t('zombieDiffRule')}:</label>
+              <select id="rule-zombie-diff" class="form-control">
+                <option value="normal" selected>عادي (Normal)</option>
+                <option value="hard">صعب (Hard)</option>
+                <option value="nightmare">كابوس (Nightmare)</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label" style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer;">
+                <input type="checkbox" id="rule-zombie-night" ${defaults.nightLighting !== false ? 'checked' : ''}>
+                <span>${i18n.t('zombieNightRule')}</span>
+              </label>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
   }
 
   // Setup accordion toggle listeners
@@ -664,6 +704,10 @@ function collectRulesFromForm(gameType) {
     rules.category = document.getElementById('rule-spy-category')?.value || 'places';
     rules.roundTime = parseInt(document.getElementById('rule-spy-time')?.value || '360', 10);
     rules.rounds = parseInt(document.getElementById('rule-spy-rounds')?.value || '1', 10);
+  } else if (gameType === 'zombie') {
+    rules.startWeapon = document.getElementById('rule-zombie-weapon')?.value || 'm4a1';
+    rules.difficulty = document.getElementById('rule-zombie-diff')?.value || 'normal';
+    rules.nightLighting = document.getElementById('rule-zombie-night')?.checked ?? true;
   }
   return rules;
 }

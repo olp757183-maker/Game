@@ -9,7 +9,8 @@ export const GAME_TYPES = {
   DOMINO: 'domino',
   DRAW: 'draw',
   BATTLESHIP: 'battleship',
-  SPYFALL: 'spyfall'
+  SPYFALL: 'spyfall',
+  ZOMBIE: 'zombie'
 };
 
 export const GAME_INFO = {
@@ -72,6 +73,16 @@ export const GAME_INFO = {
     defaultPlayers: 6,
     descriptionEn: 'Social deduction party game — ask clever questions to uncover the Spy before they guess the secret topic!',
     descriptionAr: 'لعبة الذكاء والخداع الجماعية — اطرح أسئلة ذكية لكشف الجاسوس قبل أن يعرف الكلمة السرية!'
+  },
+  [GAME_TYPES.ZOMBIE]: {
+    id: 'zombie',
+    nameEn: 'Dead Zone (Zombie Survival)',
+    nameAr: 'المنطقة الميتة (نجاة الزومبي)',
+    minPlayers: 1,
+    maxPlayers: 4,
+    defaultPlayers: 4,
+    descriptionEn: 'Realistic 2D co-op zombie survival roguelike (1-4 players) with live non-stop upgrades, 10 weapons, 12 monster types & bosses!',
+    descriptionAr: 'لعبة نجاة زومبي جماعية واقعية (1-4 لاعبين) مع ترقيات حية بدون توقف، 10 أسلحة، 12 نوع وحش وزعماء!'
   }
 };
 
@@ -115,6 +126,8 @@ export const SOCKET_EVENTS = {
   ADD_BOT: 'room:add_bot',
   REMOVE_BOT: 'room:remove_bot',
   DRAW_STROKE: 'draw:stroke',
+  ZOMBIE_INPUT: 'zombie:input',
+  ZOMBIE_FRAME: 'zombie:frame',
   DRAW_CLEAR: 'draw:clear',
   DRAW_UNDO: 'draw:undo',
 

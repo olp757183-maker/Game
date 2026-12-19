@@ -51,13 +51,20 @@ export const SPYFALL_DEFAULT_RULES = {
   rounds: 1                   // Number of rounds per match (1..5)
 };
 
+export const ZOMBIE_DEFAULT_RULES = {
+  startWeapon: 'm4a1',        // Starting primary weapon ('m4a1' | 'shotgun' | 'sniper' | 'flamethrower' | 'minigun')
+  difficulty: 'normal',       // 'normal' | 'hard' | 'nightmare'
+  nightLighting: true         // Dynamic tactical night flashlights
+};
+
 export const DEFAULT_RULES_BY_GAME = {
   [GAME_TYPES.UNO]: UNO_DEFAULT_RULES,
   [GAME_TYPES.CHESS]: CHESS_DEFAULT_RULES,
   [GAME_TYPES.DOMINO]: DOMINO_DEFAULT_RULES,
   [GAME_TYPES.DRAW]: DRAW_DEFAULT_RULES,
   [GAME_TYPES.BATTLESHIP]: BATTLESHIP_DEFAULT_RULES,
-  [GAME_TYPES.SPYFALL]: SPYFALL_DEFAULT_RULES
+  [GAME_TYPES.SPYFALL]: SPYFALL_DEFAULT_RULES,
+  [GAME_TYPES.ZOMBIE]: ZOMBIE_DEFAULT_RULES
 };
 
 /**
@@ -157,6 +164,18 @@ export function getEffectiveRules(gameType, customRules = {}) {
       }
       if (typeof customRules.rounds === 'number' && customRules.rounds >= 1 && customRules.rounds <= 10) {
         effective.rounds = Math.floor(customRules.rounds);
+      }
+      break;
+
+    case GAME_TYPES.ZOMBIE:
+      if (typeof customRules.startWeapon === 'string' && ['m4a1', 'shotgun', 'sniper', 'flamethrower', 'minigun', 'rpg', 'railgun', 'crossbow', 'dual_p90', 'cryo'].includes(customRules.startWeapon)) {
+        effective.startWeapon = customRules.startWeapon;
+      }
+      if (typeof customRules.difficulty === 'string' && ['normal', 'hard', 'nightmare'].includes(customRules.difficulty)) {
+        effective.difficulty = customRules.difficulty;
+      }
+      if (typeof customRules.nightLighting === 'boolean') {
+        effective.nightLighting = customRules.nightLighting;
       }
       break;
   }

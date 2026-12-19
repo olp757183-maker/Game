@@ -27,3 +27,9 @@ client/uploads/*
 !client/uploads/skins/
 client/uploads/skins/*
 !client/uploads/skins/.gitkeep
+
+# Local scratch & editor files
+.vscode/
+1.md
+2.js
+3.html

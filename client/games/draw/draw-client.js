@@ -177,12 +177,27 @@ export class DrawClient {
     // Drawer tools & canvas pointer events
     if (!this.state?.isDrawer || this.state?.phase !== 'DRAWING') return;
 
+    const syncToolbarActive = () => {
+      this.container.querySelectorAll('.draw-color-swatch').forEach(b => {
+        b.classList.toggle('active', !this.isEraser && b.getAttribute('data-color') === this.brushColor);
+      });
+      this.container.querySelectorAll('.draw-size-btn').forEach(b => {
+        b.classList.toggle('btn-primary', parseInt(b.getAttribute('data-size'), 10) === this.brushSize);
+        b.classList.toggle('btn-outline', parseInt(b.getAttribute('data-size'), 10) !== this.brushSize);
+      });
+      const erBtn = this.container.querySelector('#draw-eraser-btn');
+      if (erBtn) {
+        erBtn.classList.toggle('btn-primary', this.isEraser);
+        erBtn.classList.toggle('btn-outline', !this.isEraser);
+      }
+    };
+
     this.container.querySelectorAll('.draw-color-swatch').forEach(btn => {
       btn.addEventListener('click', () => {
         this.brushColor = btn.getAttribute('data-color');
         this.isEraser = false;
         sfx.click();
-        this.render();
+        syncToolbarActive();
       });
     });
 
@@ -190,14 +205,14 @@ export class DrawClient {
       btn.addEventListener('click', () => {
         this.brushSize = parseInt(btn.getAttribute('data-size'), 10) || 7;
         sfx.click();
-        this.render();
+        syncToolbarActive();
       });
     });
 
     this.container.querySelector('#draw-eraser-btn')?.addEventListener('click', () => {
       this.isEraser = !this.isEraser;
       sfx.click();
-      this.render();
+      syncToolbarActive();
     });
 
     this.container.querySelector('#draw-undo-btn')?.addEventListener('click', () => {
@@ -233,6 +248,8 @@ export class DrawClient {
       e.preventDefault();
       const pt = this.getNormalizedPoint(canvas, e);
       const prev = this.currentPoints[this.currentPoints.length - 1];
+      // Distance thinning: skip sub-pixel micro-jitter (< 0.45% canvas width) to cut socket traffic ~60%
+      if (prev && Math.hypot(pt.x - prev.x, pt.y - prev.y) < 0.0045) return;
       this.currentPoints.push(pt);
       if (prev) {
         this.drawSingleStroke({
@@ -243,7 +260,7 @@ export class DrawClient {
         }, canvas, ctx);
       }
       // Stream chunks live so guessers see lines appear smoothly while drawing
-      if (this.currentPoints.length >= 28) {
+      if (this.currentPoints.length >= 24) {
         const lastPt = this.currentPoints[this.currentPoints.length - 1];
         this.emitStrokeChunk(this.currentPoints);
         this.currentPoints = [lastPt];

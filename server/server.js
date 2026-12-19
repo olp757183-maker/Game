@@ -4,6 +4,7 @@
 
 import http from 'node:http';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import cors from 'cors';
@@ -38,6 +39,7 @@ if (!fs.existsSync(UPLOADS_DIR)) {
 }
 
 const app = express();
+app.disable('x-powered-by');
 app.set('trust proxy', 1);
 const server = http.createServer(app);
 
@@ -62,18 +64,123 @@ const corsOptions = {
 
 // Middleware
 app.use(cors(corsOptions));
+
+// Zero-dependency Gzip Compression Middleware (shrinks HTML/JS/CSS/JSON by ~70-80%)
+const COMPRESSIBLE_RE = /^(text\/|application\/(javascript|json|xml)|image\/svg\+xml)/i;
+app.use((req, res, next) => {
+  if (req.method === 'HEAD' || req.url.startsWith('/socket.io/')) return next();
+  const accept = String(req.headers['accept-encoding'] || '');
+  if (!accept.includes('gzip')) return next();
+
+  const origWrite = res.write.bind(res);
+  const origEnd = res.end.bind(res);
+  let decided = false;
+  let ended = false;
+  let gzipStream = null;
+
+  const shouldCompress = () => {
+    if (res.statusCode === 204 || res.statusCode === 206 || res.statusCode === 304 || res.headersSent) return false;
+    if (res.getHeader('Content-Encoding')) return false;
+    const ct = String(res.getHeader('Content-Type') || '');
+    if (!COMPRESSIBLE_RE.test(ct)) return false;
+    const cl = Number(res.getHeader('Content-Length'));
+    if (Number.isFinite(cl) && cl > 0 && cl < 1024) return false;
+    return true;
+  };
+
+  const initGzip = () => {
+    res.removeHeader('Content-Length');
+    res.setHeader('Content-Encoding', 'gzip');
+    res.setHeader('Vary', 'Accept-Encoding');
+    gzipStream = zlib.createGzip({ level: 5 });
+    gzipStream.on('data', (c) => {
+      if (!res.destroyed) origWrite(c);
+    });
+    // Critical: forward gzip backpressure drain to res so fs.ReadStream.pipe(res) never stalls on files >16KB
+    gzipStream.on('drain', () => {
+      if (!res.destroyed) res.emit('drain');
+    });
+    gzipStream.on('end', () => {
+      if (!res.destroyed) origEnd();
+    });
+    gzipStream.on('error', () => {
+      if (!res.destroyed) origEnd();
+    });
+    res.on('close', () => {
+      if (gzipStream && !gzipStream.destroyed) gzipStream.destroy();
+    });
+  };
+
+  res.write = function (chunk, encoding, cb) {
+    if (typeof encoding === 'function') { cb = encoding; encoding = undefined; }
+    if (!decided) {
+      decided = true;
+      if (shouldCompress()) initGzip();
+    }
+    if (gzipStream) {
+      return encoding ? gzipStream.write(chunk, encoding, cb) : gzipStream.write(chunk, cb);
+    }
+    return encoding ? origWrite(chunk, encoding, cb) : origWrite(chunk, cb);
+  };
+
+  res.end = function (chunk, encoding, cb) {
+    if (ended) return res;
+    ended = true;
+    if (typeof chunk === 'function') { cb = chunk; chunk = undefined; encoding = undefined; }
+    if (typeof encoding === 'function') { cb = encoding; encoding = undefined; }
+
+    if (!decided) {
+      decided = true;
+      if (chunk !== undefined && chunk !== null && shouldCompress()) {
+        const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk), encoding);
+        if (buf.length >= 1024) {
+          const compressed = zlib.gzipSync(buf, { level: 5 });
+          res.removeHeader('Content-Length');
+          res.setHeader('Content-Encoding', 'gzip');
+          res.setHeader('Vary', 'Accept-Encoding');
+          res.setHeader('Content-Length', compressed.length);
+          return origEnd(compressed, cb);
+        }
+      }
+      return encoding ? origEnd(chunk, encoding, cb) : origEnd(chunk, cb);
+    }
+
+    if (gzipStream) {
+      if (cb) gzipStream.once('end', cb);
+      if (chunk !== undefined && chunk !== null) {
+        return encoding ? gzipStream.end(chunk, encoding) : gzipStream.end(chunk);
+      }
+      return gzipStream.end();
+    }
+    return encoding ? origEnd(chunk, encoding, cb) : origEnd(chunk, cb);
+  };
+
+  next();
+});
+
 app.use(express.json({ limit: '25mb' }));
 app.use(express.urlencoded({ extended: true, limit: '25mb' }));
 
 // Health Check
 app.get('/health', (req, res) => {
-  res.json({ status: 'ok' });
+  res.json({ status: 'ok', activeRooms: activeRooms.size, uptimeSec: Math.floor(process.uptime()) });
 });
 
-// Serve uploads directory, client static files & shared directory
-app.use('/uploads', express.static(UPLOADS_DIR));
-app.use('/shared', express.static(SHARED_DIR));
-app.use(express.static(CLIENT_DIR, { extensions: ['html'] }));
+// Serve uploads directory, client static files & shared directory with smart caching & ETags
+app.use('/uploads', express.static(UPLOADS_DIR, { etag: true, maxAge: '7d', immutable: false }));
+app.use('/shared', express.static(SHARED_DIR, { etag: true, maxAge: 0, setHeaders: (res) => res.setHeader('Cache-Control', 'no-cache') }));
+app.use(express.static(CLIENT_DIR, {
+  extensions: ['html'],
+  etag: true,
+  maxAge: 0,
+  setHeaders: (res, filePath) => {
+    if (/\.(png|jpg|jpeg|webp|gif|woff2?|ico)$/i.test(filePath)) {
+      res.setHeader('Cache-Control', 'public, max-age=604800');
+    } else {
+      res.setHeader('Cache-Control', 'no-cache');
+    }
+  }
+}));
 
 // Sliding-window Rate Limiter
 const rateLimitBuckets = new Map();

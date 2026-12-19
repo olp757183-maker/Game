@@ -20,8 +20,12 @@ if (!fs.existsSync(DATA_DIR)) {
 const DB_PATH = process.env.DATABASE_PATH || path.join(DATA_DIR, 'classic_games.db');
 const db = new DatabaseSync(DB_PATH);
 
-// Enable WAL mode for high concurrency
+// Enable WAL mode & performance pragmas for high concurrency and low latency
 db.exec('PRAGMA journal_mode = WAL;');
+db.exec('PRAGMA synchronous = NORMAL;');
+db.exec('PRAGMA temp_store = MEMORY;');
+db.exec('PRAGMA cache_size = -16000;');
+db.exec('PRAGMA busy_timeout = 5000;');
 db.exec('PRAGMA foreign_keys = ON;');
 
 // Initialize Tables
@@ -211,6 +215,18 @@ db.exec(`
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
     FOREIGN KEY (friend_id) REFERENCES users(id) ON DELETE CASCADE
   );
+
+  -- Performance Indexes for Leaderboards, Chat, Store, Friends & Audit Queries
+  CREATE INDEX IF NOT EXISTS idx_user_stats_game_score ON user_stats(game, score DESC);
+  CREATE INDEX IF NOT EXISTS idx_chat_messages_room_ts ON chat_messages(room_id, timestamp DESC);
+  CREATE INDEX IF NOT EXISTS idx_match_points_user ON match_points(user_id, created_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_point_tx_user ON point_transactions(user_id, created_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_audit_logs_created ON admin_audit_logs(created_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_skins_type_status ON skins(game_type, status);
+  CREATE INDEX IF NOT EXISTS idx_emotes_status ON emotes(status);
+  CREATE INDEX IF NOT EXISTS idx_friend_req_to ON friend_requests(to_user_id, status);
+  CREATE INDEX IF NOT EXISTS idx_friend_req_from ON friend_requests(from_user_id, status);
+  CREATE INDEX IF NOT EXISTS idx_game_results_finished ON game_results(finished_at DESC);
 `);
 
 // Safe migration for existing databases

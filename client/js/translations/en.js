@@ -133,6 +133,9 @@ export const en = {
   spyCategoryRule: "Secret Topic Category",
   spyRoundTimeRule: "Round Duration (Questioning)",
   spyRoundsRule: "Number of Rounds",
+  zombieWeaponRule: "Starting Weapon",
+  zombieDiffRule: "Difficulty Level",
+  zombieNightRule: "Enable Tactical Night Flashlights",
   targetScoreRule: "Target Match Score",
   turnTimerRule: "Turn Timer",
   secondsLabel: "seconds",
@@ -176,6 +179,9 @@ export const en = {
   gameSpyfallTitle: "Spyfall",
   gameSpyfallMeta: "3-12 Players • 5 Categories • Deduction",
   gameSpyfallPlayers: "3-12 Players",
+  gameZombieTitle: "Dead Zone (Zombie)",
+  gameZombieMeta: "1-4 Players • Live Upgrades • 10 Weapons",
+  gameZombiePlayers: "1-4 Players",
 
   // Auth Extended
   orLoginWithAccount: "Or sign in with your account",

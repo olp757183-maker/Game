@@ -629,7 +629,8 @@ export class BattleshipClient {
     const rect = this.wrapEl.getBoundingClientRect();
     const w = Math.max(300, Math.floor(rect.width));
     const h = Math.max(300, Math.floor(rect.height));
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    // Cap DPR at 1.75 for crisp visuals with ~40% less GPU fillrate overhead on HiDPI/mobile
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.75);
     const pw = Math.floor(w * dpr);
     const ph = Math.floor(h * dpr);
     if (this.canvas.width !== pw || this.canvas.height !== ph) {
@@ -818,6 +819,20 @@ export class BattleshipClient {
 
     this._onLangChange = () => this.refreshHUD();
     window.addEventListener('languageChanged', this._onLangChange);
+
+    // Pause 60FPS WebGL rendering when browser tab is hidden to save GPU/CPU/Battery
+    this._onVisibility = () => {
+      if (document.hidden) {
+        if (this.rafId) {
+          cancelAnimationFrame(this.rafId);
+          this.rafId = null;
+        }
+      } else if (!this.destroyed && !this.rafId) {
+        this.lastNow = performance.now();
+        this.startLoop();
+      }
+    };
+    document.addEventListener('visibilitychange', this._onVisibility);
 
     // HUD Buttons
     this.rotateBtn?.addEventListener('click', () => {
@@ -1291,10 +1306,31 @@ export class BattleshipClient {
     window.removeEventListener('pointerup', this._onPointerUp);
     window.removeEventListener('keydown', this._onKeyDown);
     window.removeEventListener('languageChanged', this._onLangChange);
+    document.removeEventListener('visibilitychange', this._onVisibility);
     if (this.canvas) {
       this.canvas.removeEventListener('contextmenu', this._onContextMenu);
       this.canvas.removeEventListener('pointerdown', this._onPointerDown);
       this.canvas.removeEventListener('wheel', this._onWheel);
+    }
+    // Release WebGL GPU buffers & shader programs to prevent VRAM leaks
+    if (this.gl) {
+      try {
+        const gl = this.gl;
+        if (this.oVBuf) gl.deleteBuffer(this.oVBuf);
+        if (this.oIBuf) gl.deleteBuffer(this.oIBuf);
+        if (this.meshes) {
+          for (const val of Object.values(this.meshes)) {
+            if (val && val.buf) gl.deleteBuffer(val.buf);
+            else if (val && typeof val === 'object') {
+              for (const sub of Object.values(val)) {
+                if (sub && sub.buf) gl.deleteBuffer(sub.buf);
+              }
+            }
+          }
+        }
+        if (this.oceanProg) gl.deleteProgram(this.oceanProg);
+        if (this.meshProg) gl.deleteProgram(this.meshProg);
+      } catch {}
     }
   }
 }

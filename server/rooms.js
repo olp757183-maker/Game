@@ -124,6 +124,14 @@ export class Room {
     return this.players.some(p => p.isBot);
   }
 
+  hasAnyHumans() {
+    return this.players.some(p => !p.isBot);
+  }
+
+  hasConnectedHumans() {
+    return this.players.some(p => !p.isBot && p.connected);
+  }
+
   addBot(requesterId, difficulty = 'medium') {
     if (requesterId !== this.hostId) {
       throw new Error('Only the room host can add bots');
@@ -208,26 +216,28 @@ export class Room {
 
     if (this.status === ROOM_STATUS.WAITING) {
       this.players.splice(idx, 1);
-      // Reassign host if host left
+      // Reassign host only to a human player if host left
       if (removed.isHost && this.players.length > 0) {
-        const nextHost = this.players.find(p => p.connected) || this.players[0];
+        const nextHost = this.players.find(p => !p.isBot && p.connected) || this.players.find(p => !p.isBot);
         if (nextHost) {
           this.transferHost(nextHost.id);
         }
+      }
+      if (!this.hasAnyHumans()) {
+        this.status = ROOM_STATUS.CLOSED;
       }
     } else {
       // In-game leave: mark disconnected
       removed.connected = false;
-      // Reassign host if host left during active game
+      // Reassign host only to a connected human player
       if (removed.isHost) {
-        const nextHost = this.players.find(p => p.connected && p.id !== userId);
+        const nextHost = this.players.find(p => !p.isBot && p.connected && p.id !== userId);
         if (nextHost) {
           this.transferHost(nextHost.id);
         }
       }
-      // If all players disconnected, handle closure
-      const connectedCount = this.players.filter(p => p.connected).length;
-      if (connectedCount === 0) {
+      // If no connected human players remain (only bots or everyone left), close room
+      if (!this.hasConnectedHumans()) {
         this.status = ROOM_STATUS.CLOSED;
       }
     }
@@ -433,9 +443,9 @@ export class Room {
     }
   }
 
-  // Get full room state + player's secret state
-  getStateForPlayer(userId) {
-    const publicRoom = this.getPublicRoomInfo();
+  // Get full room state + player's secret state (accepts precomputed publicRoom to avoid N× rebuilds)
+  getStateForPlayer(userId, publicRoomOverride = null) {
+    const publicRoom = publicRoomOverride || this.getPublicRoomInfo();
     let gameState = null;
 
     if (this.gameInstance) {
@@ -455,8 +465,8 @@ export class Room {
   }
 
   // Get sanitized room & game state for spectators (NO private hands/tiles!)
-  getStateForSpectator(userId) {
-    const publicRoom = this.getPublicRoomInfo();
+  getStateForSpectator(userId, publicRoomOverride = null) {
+    const publicRoom = publicRoomOverride || this.getPublicRoomInfo();
     let gameState = null;
 
     if (this.gameInstance) {
@@ -532,6 +542,10 @@ export const rooms = {
       if (room.gameInstance && typeof room.gameInstance.clearPhaseTimer === 'function') {
         room.gameInstance.clearPhaseTimer();
       }
+      for (const t of room.disconnectTimers.values()) {
+        clearTimeout(t);
+      }
+      room.disconnectTimers.clear();
       room.status = ROOM_STATUS.CLOSED;
       codeToRoomId.delete(room.code);
       activeRooms.delete(roomId);
@@ -539,5 +553,20 @@ export const rooms = {
     }
   }
 };
+
+// Automatic Stale/Abandoned Room Garbage Collector (prevents unbounded RAM growth)
+setInterval(() => {
+  const now = Date.now();
+  for (const [roomId, room] of activeRooms.entries()) {
+    const idleMs = now - (room.lastActiveAt || room.createdAt || now);
+    const connectedHumans = room.players.filter(p => !p.isBot && p.connected).length;
+    const isAbandonedEmpty = connectedHumans === 0 && idleMs > 15 * 60 * 1000; // 15m with 0 humans
+    const isStaleFinished = room.status === ROOM_STATUS.FINISHED && idleMs > 30 * 60 * 1000; // 30m finished
+    const isAncient = idleMs > 3 * 60 * 60 * 1000; // 3h hard cap
+    if (isAbandonedEmpty || isStaleFinished || isAncient) {
+      rooms.closeRoom(roomId);
+    }
+  }
+}, 5 * 60 * 1000).unref();
 
 export default rooms;

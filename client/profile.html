@@ -52,17 +52,8 @@
       </h3>
 
       <div id="profile-stats-container" class="profile-stats-grid">
-        <div style="background: var(--surface-alt); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 1rem; text-align: center;">
-          <span style="font-size: 0.85rem; color: var(--text-muted);">UNO</span>
-          <div style="font-size: 1.4rem; font-weight: 800; color: var(--accent);">0 Wins</div>
-        </div>
-        <div style="background: var(--surface-alt); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 1rem; text-align: center;">
-          <span style="font-size: 0.85rem; color: var(--text-muted);" data-i18n="gameChessTitle">شطرنج</span>
-          <div style="font-size: 1.4rem; font-weight: 800; color: var(--accent);">0 Wins</div>
-        </div>
-        <div style="background: var(--surface-alt); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 1rem; text-align: center;">
-          <span style="font-size: 0.85rem; color: var(--text-muted);" data-i18n="gameDominoTitle">دومينو</span>
-          <div style="font-size: 1.4rem; font-weight: 800; color: var(--accent);">0 Wins</div>
+        <div style="background: var(--surface-alt); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 1rem; text-align: center; grid-column: 1 / -1; color: var(--text-muted);" data-i18n="loadingStats">
+          جاري تحميل الإحصائيات...
         </div>
       </div>
 
@@ -165,12 +156,24 @@
     }
 
     document.addEventListener('DOMContentLoaded', async () => {
-      ui.setupGlobalNav();
+      ui.setupGlobalNav({ skipProfileRefresh: true });
       const user = api.getUser();
-      if (!user) {
+      if (!user || !api.getToken()) {
+        api.setToken(null);
+        api.setUser(null);
         window.location.href = '/login.html?redirect=/profile.html';
         return;
       }
+
+      const GAME_CATALOG = [
+        { id: 'uno', icon: '🎴', ar: 'أونو (UNO)', en: 'UNO' },
+        { id: 'chess', icon: '♟️', ar: 'شطرنج', en: 'Chess' },
+        { id: 'domino', icon: '🁢', ar: 'دومينو', en: 'Domino' },
+        { id: 'draw', icon: '🎨', ar: 'رسم وتخمين', en: 'Draw & Guess' },
+        { id: 'battleship', icon: '⚓', ar: 'معركة السفن 3D', en: 'Battleship 3D' },
+        { id: 'spyfall', icon: '🕵️', ar: 'الجاسوس / برا السالفة', en: 'Spyfall' },
+        { id: 'zombie', icon: '☣️', ar: 'المنطقة الميتة (زومبي)', en: 'Dead Zone (Zombie)' }
+      ];
 
       let currentProfile = null;
       let selectedAvatar = user.avatar || 'avatar1';
@@ -180,6 +183,31 @@
       const emailEl = document.getElementById('profile-email-display');
       const usernameInput = document.getElementById('edit-username-input');
       const passwordSection = document.getElementById('profile-password-section');
+
+      const renderProfileData = () => {
+        if (!currentProfile) return;
+        const isAr = i18n.getLanguage() === 'ar';
+        const totalScore = (currentProfile.stats || []).reduce((sum, s) => sum + (s.score || 0), 0);
+        emailEl.innerHTML = currentProfile.isGuest
+          ? `<span style="color: var(--text-muted);">${isAr ? 'حساب ضيف (النقاط متاحة للحسابات المسجلة فقط)' : 'Guest Account (Points are available for registered accounts only)'}</span>`
+          : `${currentProfile.email || ''} <div style="display: inline-flex; align-items: center; background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(16, 185, 129, 0.4); color: #10b981; padding: 0.25rem 0.65rem; border-radius: 999px; font-weight: 700; font-size: 0.85rem; margin-top: 0.35rem;">🏆 ${isAr ? `إجمالي النقاط: ${totalScore} نقطة` : `Total Points: ${totalScore} pts`}</div>`;
+
+        const statsByGame = new Map((currentProfile.stats || []).map(s => [String(s.game || '').toLowerCase(), s]));
+        const statsCont = document.getElementById('profile-stats-container');
+        if (statsCont) {
+          statsCont.innerHTML = GAME_CATALOG.map(g => {
+            const s = statsByGame.get(g.id) || { score: 0, wins: 0, matchesPlayed: 0, losses: 0 };
+            return `
+              <div style="background: var(--surface-alt); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 1.05rem; text-align: center;">
+                <div style="font-size: 0.9rem; font-weight: 700; color: var(--text-muted);">${g.icon} ${isAr ? g.ar : g.en}</div>
+                <div style="font-size: 1.35rem; font-weight: 900; color: #10b981; margin: 0.25rem 0;">⭐ ${s.score || 0} ${isAr ? 'نقطة' : 'pts'}</div>
+                <div style="font-size: 1.05rem; font-weight: 800; color: var(--accent); margin-bottom: 0.2rem;">${s.wins || 0} ${isAr ? 'فوز' : 'Wins'}</div>
+                <div style="font-size: 0.78rem; color: var(--text-muted);">${s.matchesPlayed || 0} ${isAr ? 'مباراة' : 'Matches'} (${s.losses || 0} ${isAr ? 'خسارة' : 'Losses'})</div>
+              </div>
+            `;
+          }).join('');
+        }
+      };
 
       const highlightSelectedAvatar = (av) => {
         document.querySelectorAll('input[name="profile-avatar"]').forEach(radio => {
@@ -196,6 +224,7 @@
 
       try {
         currentProfile = await api.getMe();
+        ui.renderHeaderUser();
         selectedAvatar = currentProfile.avatar || 'avatar1';
         usernameDisplayEl.textContent = currentProfile.username;
         usernameInput.value = currentProfile.username;
@@ -211,25 +240,17 @@
           passwordSection.style.display = 'none';
         }
 
-        const isAr = i18n.getLanguage() === 'ar';
-        const totalScore = (currentProfile.stats || []).reduce((sum, s) => sum + (s.score || 0), 0);
-        emailEl.innerHTML = currentProfile.isGuest
-          ? `<span style="color: var(--text-muted);">${isAr ? 'حساب ضيف (النقاط متاحة للحسابات المسجلة فقط)' : 'Guest Account (Points are available for registered accounts only)'}</span>`
-          : `${currentProfile.email || ''} <div style="display: inline-flex; align-items: center; background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(16, 185, 129, 0.4); color: #10b981; padding: 0.25rem 0.65rem; border-radius: 999px; font-weight: 700; font-size: 0.85rem; margin-top: 0.35rem;">🏆 ${isAr ? `إجمالي النقاط: ${totalScore} نقطة` : `Total Points: ${totalScore} pts`}</div>`;
-
-        const statsCont = document.getElementById('profile-stats-container');
-        if (currentProfile.stats && currentProfile.stats.length > 0) {
-          statsCont.innerHTML = currentProfile.stats.map(s => `
-            <div style="background: var(--surface-alt); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 1.2rem; text-align: center;">
-              <div style="font-size: 0.9rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase;">${s.game}</div>
-              <div style="font-size: 1.4rem; font-weight: 900; color: #10b981; margin: 0.25rem 0;">⭐ ${s.score || 0} ${isAr ? 'نقطة' : 'pts'}</div>
-              <div style="font-size: 1.1rem; font-weight: 800; color: var(--accent); margin-bottom: 0.2rem;">${s.wins} ${isAr ? 'فوز' : 'Wins'}</div>
-              <div style="font-size: 0.8rem; color: var(--text-muted);">${s.matchesPlayed} ${isAr ? 'مباراة' : 'Matches'} (${s.losses} ${isAr ? 'خسارة' : 'Losses'})</div>
-            </div>
-          `).join('');
-        }
+        renderProfileData();
+        window.addEventListener('languageChanged', renderProfileData);
       } catch (e) {
         console.error(e);
+        if (e && (e.status === 401 || e.status === 403)) {
+          api.setToken(null);
+          api.setUser(null);
+          window.location.href = '/login.html?redirect=/profile.html';
+          return;
+        }
+        showToast(e?.message || (i18n.getLanguage() === 'ar' ? 'تعذر تحميل بيانات الملف الشخصي' : 'Failed to load profile'), 'error');
       }
 
       // Preset avatar selection

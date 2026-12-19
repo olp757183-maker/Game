@@ -1,3 +1,13 @@
+---
+title: Classic Games Online
+emoji: 🎮
+colorFrom: blue
+colorTo: purple
+sdk: docker
+app_port: 7860
+pinned: false
+---
+
 # 🎮 Classic Games — Play With Friends Online
 ### منصة ألعاب كلاسيكية جماعية عبر الإنترنت في الوقت الفعلي
 

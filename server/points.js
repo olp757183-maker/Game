@@ -25,6 +25,8 @@
  *    - Winner: 10 points, Loser: 3 points, Draw: 0.
  * 7. Spyfall (الجاسوس / برا السالفة):
  *    - 1st: 12, 2nd: 8, 3rd: 5, 4th: 4, 5th+: 2 each.
+ * 8. Dead Zone Zombie Survival (نجاة الزومبي — أكثر قتلات):
+ *    - 1st: 10, 2nd: 7, 3rd: 5, 4th: 3.
  */
 
 export const POINTS_TABLE = {
@@ -64,6 +66,12 @@ export const POINTS_TABLE = {
     3: 5,
     4: 4,
     other: 2
+  },
+  zombie: {
+    1: 10,
+    2: 7,
+    3: 5,
+    4: 3
   }
 };
 
@@ -165,6 +173,14 @@ export function calculateMatchPoints(gameType, rankings = [], playerCount = 0, i
       else if (p.rank === 2) pts = POINTS_TABLE.spyfall[2];
       else if (p.rank === 3) pts = POINTS_TABLE.spyfall[3];
       else if (p.rank === 4) pts = POINTS_TABLE.spyfall[4];
+      pointsMap.set(p.id, pts);
+    });
+    return pointsMap;
+  }
+
+  if (gameType === 'zombie') {
+    rankings.forEach(p => {
+      const pts = POINTS_TABLE.zombie[p.rank] ?? 3;
       pointsMap.set(p.id, pts);
     });
     return pointsMap;

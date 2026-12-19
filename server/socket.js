@@ -20,6 +20,7 @@ import DominoGame from './games/domino.js';
 import DrawGame from './games/draw.js';
 import BattleshipGame from './games/battleship.js';
 import SpyfallGame from './games/spyfall.js';
+import ZombieGame from './games/zombie.js';
 
 const GAME_ENGINES = {
   uno: UnoGame,
@@ -27,7 +28,8 @@ const GAME_ENGINES = {
   domino: DominoGame,
   draw: DrawGame,
   battleship: BattleshipGame,
-  spyfall: SpyfallGame
+  spyfall: SpyfallGame,
+  zombie: ZombieGame
 };
 
 // Map of userId -> Set of socket IDs
@@ -37,6 +39,9 @@ const socketRoomMap = new Map();
 
 // Map of actionId -> timestamp for idempotent deduplication
 const processedActions = new Map();
+const DEBUG_SOCKET = process.env.DEBUG_SOCKET === '1';
+const logSocket = (...args) => { if (DEBUG_SOCKET) console.log(...args); };
+
 setInterval(() => {
   const now = Date.now();
   for (const [key, ts] of processedActions.entries()) {
@@ -114,52 +119,92 @@ export function forceCloseRoom(roomId, adminUsername = 'Admin') {
  */
 export function broadcastRoomState(room) {
   if (!room || !ioInstance) return;
-  const channel = `room:${room.id}`;
 
-  console.log(`[ROOM STATE BROADCAST] room=${room.id} code=${room.code} players=${room.players.length} status=${room.status}`);
+  logSocket(`[ROOM STATE BROADCAST] room=${room.id} code=${room.code} players=${room.players.length} status=${room.status}`);
 
-  // Send personalized state to each active player in the room
-  for (const player of room.players) {
-    const playerSockets = userSockets.get(player.id);
-    const personalizedState = room.getStateForPlayer(player.id);
-
-    if (playerSockets && playerSockets.size > 0) {
-      for (const sId of playerSockets) {
-        ioInstance.to(sId).emit(SOCKET_EVENTS.ROOM_STATE, personalizedState);
-        if (personalizedState.game) {
-          ioInstance.to(sId).emit(SOCKET_EVENTS.GAME_STATE, personalizedState.game);
-        }
-      }
-    }
-  }
-
-  // Send sanitized public state to each spectator (cards/tiles strictly hidden)
-  for (const spec of (room.spectators || [])) {
-    const specSockets = userSockets.get(spec.id);
-    if (specSockets && specSockets.size > 0) {
-      const specState = room.getStateForSpectator(spec.id);
-      for (const sId of specSockets) {
-        ioInstance.to(sId).emit(SOCKET_EVENTS.ROOM_STATE, specState);
-        if (specState.game) {
-          ioInstance.to(sId).emit(SOCKET_EVENTS.GAME_STATE, specState.game);
-        }
-      }
-    }
-  }
-
-  // Also broadcast public room state to the room channel
+  // Attach match-finished callbacks for timer-driven endings
   if (room.gameType === 'draw' && !room.onDrawMatchFinished) {
     room.onDrawMatchFinished = handleMatchFinished;
+  }
+  if (room.gameType === 'zombie' && !room.onZombieFrame) {
+    room.onZombieFrame = (r, frame) => {
+      if (ioInstance) ioInstance.to(`room:${r.id}`).emit(SOCKET_EVENTS.ZOMBIE_FRAME, frame);
+    };
   }
   if (!room.onMatchFinished) {
     room.onMatchFinished = handleMatchFinished;
   }
-  const publicState = {
-    room: room.getPublicRoomInfo(),
-    game: room.gameInstance ? (typeof room.gameInstance.getPublicState === 'function' ? room.gameInstance.getPublicState() : null) : null,
-    serverTime: Date.now()
-  };
-  ioInstance.to(channel).emit('room:public-state', publicState);
+
+  // Build public room metadata ONCE per broadcast instead of N+1 times
+  const publicRoom = room.getPublicRoomInfo();
+
+  // Send personalized state ONLY to sockets currently attached to THIS room
+  for (const player of room.players) {
+    if (player.isBot) continue;
+    const playerSockets = userSockets.get(player.id);
+    if (!playerSockets || playerSockets.size === 0) continue;
+
+    let personalizedState = null;
+    for (const sId of playerSockets) {
+      if (socketRoomMap.get(sId) !== room.id) continue;
+      if (!personalizedState) {
+        personalizedState = room.getStateForPlayer(player.id, publicRoom);
+        if (personalizedState.game && !personalizedState.game.roomId) {
+          personalizedState.game = { ...personalizedState.game, roomId: room.id };
+        }
+      }
+      ioInstance.to(sId).emit(SOCKET_EVENTS.ROOM_STATE, personalizedState);
+      if (personalizedState.game) {
+        ioInstance.to(sId).emit(SOCKET_EVENTS.GAME_STATE, personalizedState.game);
+      }
+    }
+  }
+
+  // Send sanitized public state to each spectator currently attached to THIS room
+  const spectators = room.spectators || [];
+  if (spectators.length > 0) {
+    const sharedPubGame = room.gameInstance
+      ? (typeof room.gameInstance.getPublicState === 'function'
+          ? room.gameInstance.getPublicState()
+          : room.gameInstance.getStateForPlayer(null))
+      : null;
+    const now = Date.now();
+    const gVer = room.gameInstance ? (room.gameInstance.version || 1) : 0;
+
+    for (const spec of spectators) {
+      const specSockets = userSockets.get(spec.id);
+      if (!specSockets || specSockets.size === 0) continue;
+      let specState = null;
+      let specGame = null;
+      for (const sId of specSockets) {
+        if (socketRoomMap.get(sId) !== room.id) continue;
+        if (!specState) {
+          specGame = sharedPubGame ? {
+            ...sharedPubGame,
+            roomId: room.id,
+            myPlayerId: spec.id,
+            isSpectator: true,
+            myHand: [],
+            myColor: 'spectator'
+          } : null;
+          specState = {
+            room: publicRoom,
+            game: specGame,
+            myPlayerId: spec.id,
+            isHost: false,
+            isSpectator: true,
+            version: room.version,
+            gameStateVersion: gVer,
+            serverTime: now
+          };
+        }
+        ioInstance.to(sId).emit(SOCKET_EVENTS.ROOM_STATE, specState);
+        if (specGame) {
+          ioInstance.to(sId).emit(SOCKET_EVENTS.GAME_STATE, specGame);
+        }
+      }
+    }
+  }
 
   // Schedule AI bot move if it is currently a bot's turn
   if (room.status === ROOM_STATUS.PLAYING && room.gameInstance) {
@@ -321,6 +366,7 @@ export function setupSocketServer(httpServer) {
       credentials: true
     },
     transports: ['websocket', 'polling'],
+    perMessageDeflate: { threshold: 1024 },
     pingTimeout: 20000,
     pingInterval: 25000,
     allowEIO3: true
@@ -506,12 +552,28 @@ export function setupSocketServer(httpServer) {
             timestamp: Date.now()
           });
 
-          if (room.players.length === 0) {
+          const noHumansLeft = room.status === ROOM_STATUS.CLOSED
+            || room.players.length === 0
+            || !room.hasAnyHumans()
+            || !room.hasConnectedHumans();
+
+          if (noHumansLeft) {
+            cancelBotTurn(room.id);
             rooms.closeRoom(room.id);
             broadcastLobbyRoomRemoved(room.id);
           } else {
-            broadcastRoomState(room);
-            broadcastLobbyRoomUpdated(room);
+            if (room.status === ROOM_STATUS.PLAYING && room.gameInstance && typeof room.gameInstance.handlePlayerLeft === 'function') {
+              room.gameInstance.handlePlayerLeft(user.id);
+              if (['GAME_OVER', 'MATCH_END', 'FINISHED'].includes(room.gameInstance.status)) {
+                handleMatchFinished(room);
+              } else {
+                broadcastRoomState(room);
+                broadcastLobbyRoomUpdated(room);
+              }
+            } else {
+              broadcastRoomState(room);
+              broadcastLobbyRoomUpdated(room);
+            }
           }
         }
 
@@ -530,6 +592,15 @@ export function setupSocketServer(httpServer) {
 
         const EngineClass = GAME_ENGINES[room.gameType];
         if (!EngineClass) throw new Error('Game engine not available');
+
+        if (room.gameType === 'zombie' && !room.onZombieFrame) {
+          room.onZombieFrame = (r, frame) => {
+            if (ioInstance) ioInstance.to(`room:${r.id}`).emit(SOCKET_EVENTS.ZOMBIE_FRAME, frame);
+          };
+        }
+        if (!room.onMatchFinished) {
+          room.onMatchFinished = handleMatchFinished;
+        }
 
         room.startGame(user.id, EngineClass);
         const channel = `room:${room.id}`;
@@ -769,7 +840,7 @@ export function setupSocketServer(httpServer) {
           return;
         }
 
-        console.log(`[GAME ACTION] user=${user.username} roomId=${room.id} action=${action.type} id=${effActionId}`);
+        logSocket(`[GAME ACTION] user=${user.username} roomId=${room.id} action=${action.type} id=${effActionId}`);
 
         // 6. Snapshot current game state before execution (Atomic Transaction)
         const snapshot = (typeof room.gameInstance.createSnapshot === 'function')
@@ -998,8 +1069,11 @@ export function setupSocketServer(httpServer) {
           timestamp: now
         };
 
-        database.saveChatMessage(chatObj);
+        // Broadcast immediately with 0ms disk latency, then persist asynchronously
         io.to(`room:${roomId}`).emit(SOCKET_EVENTS.CHAT_BROADCAST, chatObj);
+        setImmediate(() => {
+          try { database.saveChatMessage(chatObj); } catch {}
+        });
       } catch (err) {
         socket.emit(SOCKET_EVENTS.ERROR, { messageEn: 'Failed to send chat', messageAr: 'تعذر إرسال المحادثة' });
       }
@@ -1056,6 +1130,16 @@ export function setupSocketServer(httpServer) {
           });
         }
       } catch (e) {}
+    });
+
+    // Real-Time Zombie Survival Player Input (fast-path 20Hz without DB or room broadcast)
+    socket.on(SOCKET_EVENTS.ZOMBIE_INPUT, (payload) => {
+      try {
+        const targetRoomId = payload?.roomId || socketRoomMap.get(socket.id);
+        const room = rooms.getRoomById(targetRoomId);
+        if (!room || room.gameType !== 'zombie' || !room.gameInstance) return;
+        room.gameInstance.handleInput(user.id, payload);
+      } catch {}
     });
 
     // Quick Emote Broadcast (rate-limited & ownership verified)
@@ -1166,7 +1250,8 @@ export function setupSocketServer(httpServer) {
                       username: user.username,
                       timedOut: true
                     });
-                    if (room.players.length === 0) {
+                    if (room.players.length === 0 || !room.hasAnyHumans()) {
+                      cancelBotTurn(room.id);
                       rooms.closeRoom(room.id);
                       broadcastLobbyRoomRemoved(room.id);
                     } else {
@@ -1179,18 +1264,30 @@ export function setupSocketServer(httpServer) {
               room.disconnectTimers.set(user.id, timer);
 
             } else if (room.status === ROOM_STATUS.PLAYING) {
-              // Grace period of 45 seconds for in-game reconnection
+              // Shorter grace window (15s) when no other humans are connected (e.g. solo/bot room)
+              const onlyBotsRemain = !room.hasConnectedHumans();
+              const graceSeconds = onlyBotsRemain ? 15 : 45;
+
               io.to(channel).emit(SOCKET_EVENTS.DISCONNECT_WARNING, {
                 playerId: user.id,
                 username: user.username,
-                timeoutSeconds: 45
+                timeoutSeconds: graceSeconds
               });
 
               room.clearDisconnectTimer(user.id);
               const timer = setTimeout(() => {
                 room.clearDisconnectTimer(user.id);
-                if (!userSockets.has(user.id) && room.status === ROOM_STATUS.PLAYING) {
+                const stillInRoom = [...socketRoomMap.entries()].some(
+                  ([sId, rId]) => rId === room.id && userSockets.get(user.id)?.has(sId)
+                );
+                if (!stillInRoom && room.status === ROOM_STATUS.PLAYING) {
                   console.log(`[GAME TIMEOUT FORFEIT] user=${user.username} room=${room.id}`);
+                  if (!room.hasConnectedHumans()) {
+                    cancelBotTurn(room.id);
+                    rooms.closeRoom(room.id);
+                    broadcastLobbyRoomRemoved(room.id);
+                    return;
+                  }
                   if (room.gameInstance && typeof room.gameInstance.handlePlayerLeft === 'function') {
                     room.gameInstance.handlePlayerLeft(user.id);
                     if (['GAME_OVER', 'MATCH_END', 'FINISHED'].includes(room.gameInstance.status)) {
@@ -1201,7 +1298,7 @@ export function setupSocketServer(httpServer) {
                     }
                   }
                 }
-              }, 45000);
+              }, graceSeconds * 1000);
               room.disconnectTimers.set(user.id, timer);
             }
           }

@@ -17,8 +17,9 @@ import DominoClient from '../games/domino/domino-client.js';
 import DrawClient from '../games/draw/draw-client.js';
 import BattleshipClient from '../games/battleship/battleship-client.js';
 import SpyfallClient from '../games/spyfall/spyfall-client.js';
+import ZombieClient from '../games/zombie/zombie-client.js';
 
-window.DEBUG_GAME = true;
+window.DEBUG_GAME = false;
 
 // Prevent any unhandled error from causing browser reload or white-screen crash
 window.addEventListener('error', (event) => {
@@ -32,8 +33,12 @@ let currentRoomData = null;
 let currentGameData = null;
 let currentGameClient = null;
 let activeGameType = null;
+let expectedRoomId = null;
+let expectedRoomCode = null;
 let latestRoomVersion = 0;
 let latestGameVersion = 0;
+let lastRenderedGameKey = '';
+let lastPlayersFingerprint = '';
 let roomLoadTimeout = null;
 
 document.addEventListener('DOMContentLoaded', async () => {
@@ -66,12 +71,17 @@ document.addEventListener('DOMContentLoaded', async () => {
     return;
   }
 
+  expectedRoomId = roomId || null;
+  expectedRoomCode = roomCode ? roomCode.toUpperCase() : null;
+
   console.log(`[ROOM_ENTER_REQUEST] roomId=${roomId} code=${roomCode}`);
 
   // Fetch initial room info via HTTP API immediately so skeleton renders instantly
   try {
     const res = await api.getRoom(roomId || roomCode);
     if (res && res.room) {
+      expectedRoomId = res.room.id;
+      expectedRoomCode = res.room.code ? res.room.code.toUpperCase() : expectedRoomCode;
       console.log(`[ROOM_HTTP_FETCH_SUCCESS] roomId=${res.room.id} code=${res.room.code} players=${res.room.players?.length}`);
       handleRoomState({ room: res.room });
     }
@@ -135,6 +145,10 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   socket.on(SOCKET_EVENTS.GAME_STATE, (gameData) => {
     if (!gameData) return;
+    // Reject cross-room game state packets
+    if (gameData.roomId && expectedRoomId && gameData.roomId !== expectedRoomId) {
+      return;
+    }
     if (gameData.version !== undefined && latestGameVersion > 0 && gameData.version < latestGameVersion) {
       return;
     }
@@ -176,10 +190,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     if (currentRoomData && currentGameClient) {
-      try {
-        currentGameClient.update(gameData);
-      } catch (err) {
-        console.warn('[Room] Client update error on GAME_STATE:', err);
+      const gKey = `${gameData.gameId || ''}:${gameData.version || 0}:${gameData.status || ''}`;
+      if (gKey !== lastRenderedGameKey) {
+        lastRenderedGameKey = gKey;
+        try {
+          currentGameClient.update(gameData);
+        } catch (err) {
+          console.warn('[Room] Client update error on GAME_STATE:', err);
+        }
       }
     }
 
@@ -462,6 +480,17 @@ function handleRoomState(data) {
   const { room, game, isHost: serverIsHost, myPlayerId, version, gameStateVersion } = data;
   if (!room) return;
 
+  // Reject cross-room packets (never let another room overwrite the current page)
+  if (expectedRoomId || expectedRoomCode) {
+    const matchesId = expectedRoomId && (room.id === expectedRoomId || room.code?.toUpperCase() === expectedRoomId.toUpperCase());
+    const matchesCode = expectedRoomCode && (room.code?.toUpperCase() === expectedRoomCode || room.id === expectedRoomCode);
+    if (!matchesId && !matchesCode) {
+      return;
+    }
+    expectedRoomId = room.id;
+    if (room.code) expectedRoomCode = room.code.toUpperCase();
+  }
+
   if (roomLoadTimeout) {
     clearTimeout(roomLoadTimeout);
     roomLoadTimeout = null;
@@ -546,19 +575,25 @@ function handleRoomState(data) {
     renderWaitingLobby(stage, room, amHost);
     currentGameClient = null;
     currentGameData = null;
+    lastRenderedGameKey = '';
   } else if (isGameOver) {
     if (existingRoundModal) existingRoundModal.remove();
 
     if (!currentGameClient || activeGameType !== room.gameType) {
       activeGameType = room.gameType;
       currentGameClient = createGameClient(room.gameType, stage, room.id);
+      lastRenderedGameKey = '';
     }
     if (currentGameClient && effectiveGame) {
-      try {
-        effectiveGame.myPlayerId = myId;
-        currentGameClient.update(effectiveGame);
-      } catch (renderErr) {
-        console.warn('Game client final render error:', renderErr);
+      const gKey = `${effectiveGame.gameId || ''}:${effectiveGame.version || 0}:${effectiveGame.status || ''}`;
+      if (gKey !== lastRenderedGameKey) {
+        lastRenderedGameKey = gKey;
+        try {
+          effectiveGame.myPlayerId = myId;
+          currentGameClient.update(effectiveGame);
+        } catch (renderErr) {
+          console.warn('Game client final render error:', renderErr);
+        }
       }
     }
     showGameOverOverlay(room, effectiveGame, amHost, myId);
@@ -568,13 +603,18 @@ function handleRoomState(data) {
     if (!currentGameClient || activeGameType !== room.gameType) {
       activeGameType = room.gameType;
       currentGameClient = createGameClient(room.gameType, stage, room.id);
+      lastRenderedGameKey = '';
     }
     if (currentGameClient && effectiveGame) {
-      try {
-        effectiveGame.myPlayerId = myId;
-        currentGameClient.update(effectiveGame);
-      } catch (renderErr) {
-        console.warn('Game client round end render error:', renderErr);
+      const gKey = `${effectiveGame.gameId || ''}:${effectiveGame.version || 0}:${effectiveGame.status || ''}`;
+      if (gKey !== lastRenderedGameKey) {
+        lastRenderedGameKey = gKey;
+        try {
+          effectiveGame.myPlayerId = myId;
+          currentGameClient.update(effectiveGame);
+        } catch (renderErr) {
+          console.warn('Game client round end render error:', renderErr);
+        }
       }
     }
     showRoundEndOverlay(room, effectiveGame, amHost, myId);
@@ -585,17 +625,22 @@ function handleRoomState(data) {
     if (!currentGameClient || activeGameType !== room.gameType) {
       activeGameType = room.gameType;
       currentGameClient = createGameClient(room.gameType, stage, room.id);
+      lastRenderedGameKey = '';
     }
 
     if (currentGameClient && effectiveGame) {
-      try {
-        effectiveGame.myPlayerId = myId;
-        currentGameClient.update(effectiveGame);
-      } catch (renderErr) {
-        console.error('[Room] Game client render caught error:', renderErr);
-        setTimeout(() => {
-          socket.syncState(room.id);
-        }, 500);
+      const gKey = `${effectiveGame.gameId || ''}:${effectiveGame.version || 0}:${effectiveGame.status || ''}`;
+      if (gKey !== lastRenderedGameKey) {
+        lastRenderedGameKey = gKey;
+        try {
+          effectiveGame.myPlayerId = myId;
+          currentGameClient.update(effectiveGame);
+        } catch (renderErr) {
+          console.error('[Room] Game client render caught error:', renderErr);
+          setTimeout(() => {
+            socket.syncState(room.id);
+          }, 500);
+        }
       }
     }
   }
@@ -609,6 +654,7 @@ function createGameClient(gameType, container, roomId) {
     case 'draw': return new DrawClient(container, roomId);
     case 'battleship': return new BattleshipClient(container, roomId);
     case 'spyfall': return new SpyfallClient(container, roomId);
+    case 'zombie': return new ZombieClient(container, roomId);
     default: return null;
   }
 }
@@ -1036,6 +1082,10 @@ function updatePlayersSidebar(players, hostId) {
   const currentUserId = api.getUser()?.id;
   const isCurrentUserHost = (currentUserId === hostId);
 
+  const fp = `${hostId}|${uniquePlayers.map(p => `${p.id}:${p.username}:${p.avatar}:${p.connected ? 1 : 0}`).join(',')}`;
+  if (fp === lastPlayersFingerprint) return;
+  lastPlayersFingerprint = fp;
+
   container.innerHTML = uniquePlayers.map(p => `
     <div class="sidebar-player-item">
       <div class="player-item-meta">
@@ -1088,6 +1138,10 @@ function appendChatMessage(chatObj) {
   }
 
   container.appendChild(bubble);
+  // Keep chat DOM lightweight (cap at latest 120 messages)
+  while (container.children.length > 120) {
+    container.removeChild(container.firstElementChild);
+  }
   container.scrollTop = container.scrollHeight;
 
   // If mobile and sidebar is not open, highlight sidebar button

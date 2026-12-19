@@ -210,7 +210,13 @@ class UIManager {
           api.setUser(res.user);
           this.renderHeaderUser();
         }
-      }).catch(() => {});
+      }).catch((err) => {
+        if (err && err.status === 401) {
+          api.setToken(null);
+          api.setUser(null);
+          this.renderHeaderUser();
+        }
+      });
     }
 
     // Theme Toggle

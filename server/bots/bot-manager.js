@@ -432,6 +432,9 @@ export function getActiveTurnBot(room) {
   const game = room.gameInstance;
   if (game.status !== GAME_STATUS.PLAYING) return null;
 
+  if (room.gameType === 'zombie') {
+    return null; // Zombie AI squadmates run inside the 20Hz real-time ZombieGame tick
+  }
   let turnPlayerId = null;
   if (room.gameType === 'chess') {
     const currentP = game.players?.find(p => p.color === game.currentTurn);

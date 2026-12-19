@@ -1401,16 +1401,17 @@ app.get('*', (req, res) => {
   res.sendFile(path.join(CLIENT_DIR, 'index.html'));
 });
 
-// Start Server
+// Start Server (supports IP/HOST env var for Alwaysdata/PaaS platforms)
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
-server.listen(PORT, '0.0.0.0', async () => {
+const HOST = process.env.IP || process.env.HOST || '0.0.0.0';
+server.listen(PORT, HOST, async () => {
   try {
     await users.initSuperAdmin();
     database.seedDefaultSkins();
   } catch (e) {
     console.error('Boot initialization error:', e);
   }
-  console.log(`[Classic Games Server] Running on 0.0.0.0:${PORT}`);
+  console.log(`[Classic Games Server] Running on ${HOST}:${PORT}`);
 });
 
 export { app, server };

@@ -147,7 +147,57 @@ export const users = {
   },
 
   updateProfile(id, updates) {
-    return database.updateUserProfile(id, updates);
+    const user = database.findUserById(id);
+    if (!user) {
+      throw new Error('المستخدم غير موجود');
+    }
+
+    const sanitized = {};
+    if (updates.username !== undefined && updates.username !== null) {
+      const trimmed = String(updates.username).trim();
+      if (trimmed && trimmed !== user.username) {
+        if (user.role === 'super_admin' && user.username.toLowerCase() === 'madara') {
+          throw new Error('لا يمكن تغيير اسم حساب المدير الرئيسي Madara');
+        }
+        if (trimmed.toLowerCase() === 'madara') {
+          throw new Error('اسم المستخدم محجوز ولا يمكن استخدامه');
+        }
+        const existing = database.findUserByUsername(trimmed);
+        if (existing && existing.id !== id) {
+          throw new Error('اسم المستخدم مستخدم بالفعل، اختر اسماً آخر');
+        }
+        sanitized.username = trimmed;
+      }
+    }
+
+    if (updates.avatar !== undefined && updates.avatar !== null) {
+      sanitized.avatar = String(updates.avatar).trim();
+    }
+
+    if (updates.preferences !== undefined) {
+      sanitized.preferences = updates.preferences;
+    }
+
+    return database.updateUserProfile(id, sanitized);
+  },
+
+  async changePassword(id, { currentPassword, newPassword }) {
+    const user = database.findUserById(id);
+    if (!user) {
+      throw new Error('المستخدم غير موجود');
+    }
+    if (user.isGuest || !user.passwordHash) {
+      throw new Error('حسابات الضيوف لا تمتلك كلمة مرور لتعديلها');
+    }
+
+    const valid = await bcrypt.compare(String(currentPassword || ''), user.passwordHash);
+    if (!valid) {
+      throw new Error('كلمة المرور الحالية غير صحيحة');
+    }
+
+    const newHash = await bcrypt.hash(String(newPassword), 10);
+    database.setUserPasswordHash(id, newHash);
+    return true;
   }
 };
 

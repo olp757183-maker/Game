@@ -9,6 +9,7 @@ import users from './users.js';
 import rooms, { activeRooms, setRoomBroadcaster } from './rooms.js';
 import database from './database.js';
 import { calculateMatchPoints, defaultExtractRankings } from './points.js';
+import { scheduleBotTurn, cancelBotTurn } from './bots/bot-manager.js';
 import { SOCKET_EVENTS, ROOM_STATUS, ERROR_CODES, GameActionError } from '../shared/constants.js';
 import { sanitizeChatMessage } from '../shared/validation.js';
 
@@ -16,11 +17,17 @@ import { sanitizeChatMessage } from '../shared/validation.js';
 import UnoGame from './games/uno.js';
 import ChessGame from './games/chess.js';
 import DominoGame from './games/domino.js';
+import DrawGame from './games/draw.js';
+import BattleshipGame from './games/battleship.js';
+import SpyfallGame from './games/spyfall.js';
 
 const GAME_ENGINES = {
   uno: UnoGame,
   chess: ChessGame,
-  domino: DominoGame
+  domino: DominoGame,
+  draw: DrawGame,
+  battleship: BattleshipGame,
+  spyfall: SpyfallGame
 };
 
 // Map of userId -> Set of socket IDs
@@ -60,6 +67,48 @@ export function disconnectBannedUser(userId, reason = 'Account banned') {
   }
 }
 
+export function getUserPresence(userId) {
+  const sockets = userSockets.get(userId);
+  if (!sockets || sockets.size === 0) {
+    return { online: false, inGame: false, roomCode: null, gameType: null };
+  }
+  for (const sId of sockets) {
+    const rId = socketRoomMap.get(sId);
+    if (rId) {
+      const room = rooms.getRoomById(rId);
+      if (room) {
+        return { online: true, inGame: true, roomCode: room.code, gameType: room.gameType };
+      }
+    }
+  }
+  return { online: true, inGame: false, roomCode: null, gameType: null };
+}
+
+export function sendFriendInviteToUser(targetUserId, invitePayload) {
+  const sockets = userSockets.get(targetUserId);
+  if (!sockets || sockets.size === 0 || !ioInstance) return false;
+  for (const sId of sockets) {
+    ioInstance.to(sId).emit(SOCKET_EVENTS.FRIEND_INVITE, invitePayload);
+  }
+  return true;
+}
+
+export function forceCloseRoom(roomId, adminUsername = 'Admin') {
+  const room = rooms.getRoomById(roomId);
+  if (!room) return null;
+  const info = { id: room.id, code: room.code, gameType: room.gameType };
+  if (ioInstance) {
+    ioInstance.to(`room:${room.id}`).emit(SOCKET_EVENTS.ROOM_CLOSED, {
+      roomId: room.id,
+      reason: `تم إغلاق الغرفة بواسطة الإدارة (${adminUsername})`,
+      reasonEn: `Room closed by admin (${adminUsername})`
+    });
+  }
+  rooms.closeRoom(room.id);
+  broadcastLobbyRoomRemoved(room.id);
+  return info;
+}
+
 /**
  * Broadcast full room and game state to each participant securely
  */
@@ -84,13 +133,48 @@ export function broadcastRoomState(room) {
     }
   }
 
+  // Send sanitized public state to each spectator (cards/tiles strictly hidden)
+  for (const spec of (room.spectators || [])) {
+    const specSockets = userSockets.get(spec.id);
+    if (specSockets && specSockets.size > 0) {
+      const specState = room.getStateForSpectator(spec.id);
+      for (const sId of specSockets) {
+        ioInstance.to(sId).emit(SOCKET_EVENTS.ROOM_STATE, specState);
+        if (specState.game) {
+          ioInstance.to(sId).emit(SOCKET_EVENTS.GAME_STATE, specState.game);
+        }
+      }
+    }
+  }
+
   // Also broadcast public room state to the room channel
+  if (room.gameType === 'draw' && !room.onDrawMatchFinished) {
+    room.onDrawMatchFinished = handleMatchFinished;
+  }
+  if (!room.onMatchFinished) {
+    room.onMatchFinished = handleMatchFinished;
+  }
   const publicState = {
     room: room.getPublicRoomInfo(),
     game: room.gameInstance ? (typeof room.gameInstance.getPublicState === 'function' ? room.gameInstance.getPublicState() : null) : null,
     serverTime: Date.now()
   };
   ioInstance.to(channel).emit('room:public-state', publicState);
+
+  // Schedule AI bot move if it is currently a bot's turn
+  if (room.status === ROOM_STATUS.PLAYING && room.gameInstance) {
+    scheduleBotTurn(room, {
+      onAfterAction: (r) => {
+        broadcastRoomState(r);
+        broadcastLobbyRoomUpdated(r);
+      },
+      onMatchFinished: (r) => {
+        handleMatchFinished(r);
+      }
+    });
+  } else {
+    cancelBotTurn(room.id);
+  }
 }
 
 setRoomBroadcaster(broadcastRoomState);
@@ -154,6 +238,16 @@ export function handleMatchFinished(room) {
   }
   room.awardedMatchIds.add(matchId);
   room.status = ROOM_STATUS.FINISHED;
+  cancelBotTurn(room.id);
+
+  // Skip official store points in bot practice matches to prevent farming,
+  // while still broadcasting final game-over state immediately.
+  if (typeof room.hasBots === 'function' && room.hasBots()) {
+    game.awardedPoints = {};
+    broadcastRoomState(room);
+    broadcastLobbyRoomUpdated(room);
+    return;
+  }
 
   // 2. Extract authoritative rankings from the game engine
   const rankings = (typeof game.getFinalRankings === 'function')
@@ -260,10 +354,10 @@ export function setupSocketServer(httpServer) {
     }
     userSockets.get(user.id).add(socket.id);
 
-    // Join Room
-    socket.on(SOCKET_EVENTS.JOIN_ROOM, ({ roomId, code }) => {
+    // Join Room (supports joining as Spectator when game is in progress or full, or explicit asSpectator)
+    socket.on(SOCKET_EVENTS.JOIN_ROOM, ({ roomId, code, asSpectator = false }) => {
       try {
-        console.log(`[ROOM JOIN] socket=${socket.id} user=${user.username} roomId=${roomId} code=${code}`);
+        console.log(`[ROOM JOIN] socket=${socket.id} user=${user.username} roomId=${roomId} code=${code} asSpectator=${asSpectator}`);
 
         let room = null;
         if (roomId) {
@@ -281,14 +375,40 @@ export function setupSocketServer(httpServer) {
           });
         }
 
-        // Check if game in progress or locked
         const existingPlayer = room.players.find(p => p.id === user.id);
-        if (room.status !== ROOM_STATUS.WAITING && !existingPlayer) {
-          return socket.emit(SOCKET_EVENTS.ERROR, {
-            code: 'ROOM_STARTED',
-            messageEn: 'Game already in progress',
-            messageAr: 'اللعبة بدأت بالفعل'
+        const wantsSpectator = Boolean(asSpectator) || (!existingPlayer && (room.status !== ROOM_STATUS.WAITING || room.players.length >= room.maxPlayers));
+
+        if (wantsSpectator && !existingPlayer) {
+          if (room.settings.allowSpectators === false) {
+            return socket.emit(SOCKET_EVENTS.ERROR, {
+              code: 'ROOM_STARTED',
+              messageEn: 'Game already in progress and spectators are disabled',
+              messageAr: 'اللعبة بدأت بالفعل والمشاهدة غير مفعلة'
+            });
+          }
+          const spectator = room.addSpectator(user);
+          const channel = `room:${room.id}`;
+          socket.join(channel);
+          socketRoomMap.set(socket.id, room.id);
+
+          socket.emit(SOCKET_EVENTS.ROOM_JOINED, {
+            roomId: room.id,
+            roomCode: room.code,
+            isSpectator: true,
+            spectator
           });
+
+          io.to(channel).emit(SOCKET_EVENTS.CHAT_BROADCAST, {
+            id: `sys_${Date.now()}_${Math.random()}`,
+            isSystem: true,
+            messageEn: `👁️ ${user.username} joined as a spectator`,
+            messageAr: `👁️ انضم ${user.username} كمتفرج`,
+            timestamp: Date.now()
+          });
+
+          broadcastRoomState(room);
+          broadcastLobbyRoomUpdated(room);
+          return;
         }
 
         if (room.locked && !existingPlayer) {
@@ -365,7 +485,13 @@ export function setupSocketServer(httpServer) {
         socket.leave(channel);
         socketRoomMap.delete(socket.id);
 
+        const removedSpec = room.removeSpectator(user.id);
         const removed = room.removePlayer(user.id);
+        if (removedSpec && !removed) {
+          broadcastRoomState(room);
+          broadcastLobbyRoomUpdated(room);
+          return;
+        }
         if (removed) {
           io.to(channel).emit(SOCKET_EVENTS.ROOM_PLAYER_LEFT, {
             playerId: user.id,
@@ -803,11 +929,64 @@ export function setupSocketServer(httpServer) {
       }
     });
 
-    // Chat Message
+    // Per-socket rate limits for chat & emotes
+    let chatTimestamps = [];
+    let lastEmoteAt = 0;
+
+    // Chat Message (rate-limited: max 5 messages per 5s)
     socket.on(SOCKET_EVENTS.CHAT_MESSAGE, ({ roomId, message }) => {
       try {
+        const now = Date.now();
+        chatTimestamps = chatTimestamps.filter(ts => now - ts < 5000);
+        if (chatTimestamps.length >= 5) {
+          return socket.emit(SOCKET_EVENTS.ERROR, {
+            messageEn: 'You are sending messages too quickly. Please wait a moment.',
+            messageAr: 'ترسل الرسائل بسرعة كبيرة، يرجى الانتظار لحظة.'
+          });
+        }
+        chatTimestamps.push(now);
+
         const cleanMessage = sanitizeChatMessage(message);
         if (!cleanMessage) return;
+
+        // Draw & Guess live guessing intercept!
+        const room = rooms.getRoomById(roomId);
+        if (room && room.gameType === 'draw' && room.status === 'PLAYING' && room.gameInstance && typeof room.gameInstance.evaluateGuess === 'function') {
+          const guessRes = room.gameInstance.evaluateGuess(user.id, cleanMessage);
+          if (guessRes.status === 'CORRECT') {
+            io.to(`room:${roomId}`).emit(SOCKET_EVENTS.CHAT_BROADCAST, {
+              id: `guess_${Date.now()}_${Math.random()}`,
+              isSystem: true,
+              isGuessCorrect: true,
+              messageEn: `🎉 ${user.username} guessed the word! (+${guessRes.pointsAwarded} pts)`,
+              messageAr: `🎉 خَمّن ${user.username} الكلمة الصحيحة! (+${guessRes.pointsAwarded} نقطة)`,
+              timestamp: now
+            });
+            broadcastRoomState(room);
+            return;
+          }
+          if (guessRes.status === 'CLOSE') {
+            socket.emit(SOCKET_EVENTS.CHAT_BROADCAST, {
+              id: `hint_${Date.now()}_${Math.random()}`,
+              isSystem: true,
+              isPrivateHint: true,
+              messageEn: `🔥 "${cleanMessage}" — You are very close!`,
+              messageAr: `🔥 "${cleanMessage}" — أنت قريب جداً!`,
+              timestamp: now
+            });
+            return;
+          }
+          if (guessRes.status === 'DRAWER_LEAK' || guessRes.status === 'ALREADY_GUESSED' || guessRes.status === 'SPECTATOR_BLOCKED') {
+            socket.emit(SOCKET_EVENTS.CHAT_BROADCAST, {
+              id: `blk_${Date.now()}_${Math.random()}`,
+              isSystem: true,
+              messageEn: '🚫 You cannot reveal the secret word in chat!',
+              messageAr: '🚫 لا يمكنك كتابة الكلمة السرية في الدردشة!',
+              timestamp: now
+            });
+            return;
+          }
+        }
 
         const chatObj = {
           id: `msg_${Date.now()}_${Math.random()}`,
@@ -816,13 +995,103 @@ export function setupSocketServer(httpServer) {
           username: user.username,
           avatar: user.avatar,
           message: cleanMessage,
-          timestamp: Date.now()
+          timestamp: now
         };
 
         database.saveChatMessage(chatObj);
         io.to(`room:${roomId}`).emit(SOCKET_EVENTS.CHAT_BROADCAST, chatObj);
       } catch (err) {
         socket.emit(SOCKET_EVENTS.ERROR, { messageEn: 'Failed to send chat', messageAr: 'تعذر إرسال المحادثة' });
+      }
+    });
+
+    // Add AI Bot (Host only, WAITING state)
+    socket.on(SOCKET_EVENTS.ADD_BOT, ({ roomId, difficulty = 'medium' }) => {
+      try {
+        const targetRoomId = roomId || socketRoomMap.get(socket.id);
+        const room = rooms.getRoomById(targetRoomId);
+        if (!room) throw new Error('Room not found');
+        const bot = room.addBot(user.id, difficulty);
+
+        io.to(`room:${room.id}`).emit(SOCKET_EVENTS.CHAT_BROADCAST, {
+          id: `sys_${Date.now()}_${Math.random()}`,
+          isSystem: true,
+          messageEn: `${bot.username} joined the room`,
+          messageAr: `انضم ${bot.username} إلى الغرفة`,
+          timestamp: Date.now()
+        });
+
+        broadcastRoomState(room);
+        broadcastLobbyRoomUpdated(room);
+      } catch (err) {
+        socket.emit(SOCKET_EVENTS.ERROR, { messageEn: err.message, messageAr: err.message });
+      }
+    });
+
+    // Remove AI Bot (Host only, WAITING state)
+    socket.on(SOCKET_EVENTS.REMOVE_BOT, ({ roomId, botId }) => {
+      try {
+        const targetRoomId = roomId || socketRoomMap.get(socket.id);
+        const room = rooms.getRoomById(targetRoomId);
+        if (!room) throw new Error('Room not found');
+        room.removeBot(user.id, botId);
+        broadcastRoomState(room);
+        broadcastLobbyRoomUpdated(room);
+      } catch (err) {
+        socket.emit(SOCKET_EVENTS.ERROR, { messageEn: err.message, messageAr: err.message });
+      }
+    });
+
+    // Real-Time Draw & Guess Canvas Stroke Relay (fast path without full DOM rebuild)
+    socket.on(SOCKET_EVENTS.DRAW_STROKE, ({ roomId, stroke }) => {
+      try {
+        const targetRoomId = roomId || socketRoomMap.get(socket.id);
+        const room = rooms.getRoomById(targetRoomId);
+        if (!room || room.gameType !== 'draw' || !room.gameInstance) return;
+        const res = room.gameInstance.handleAction(user.id, { type: 'DRAW_STROKE', stroke });
+        if (res && res.success && res.stroke) {
+          socket.to(`room:${room.id}`).emit(SOCKET_EVENTS.DRAW_STROKE, {
+            roomId: room.id,
+            stroke: res.stroke
+          });
+        }
+      } catch (e) {}
+    });
+
+    // Quick Emote Broadcast (rate-limited & ownership verified)
+    socket.on(SOCKET_EVENTS.ROOM_EMOTE, ({ roomId, emoteId }) => {
+      try {
+        const now = Date.now();
+        if (now - lastEmoteAt < 1200) return;
+        lastEmoteAt = now;
+
+        const targetRoomId = roomId || socketRoomMap.get(socket.id);
+        if (!targetRoomId) return;
+
+        const emote = database.getEmoteById(emoteId);
+        if (!emote || emote.status !== 'published') return;
+
+        if (emote.price > 0) {
+          const owned = database.getUserOwnedEmoteIds(user.id);
+          if (!owned.includes(emote.id)) {
+            return socket.emit(SOCKET_EVENTS.ERROR, {
+              messageEn: 'You need to purchase this emote from the Store first.',
+              messageAr: 'يجب شراء هذا التفاعل من المتجر أولاً.'
+            });
+          }
+        }
+
+        io.to(`room:${targetRoomId}`).emit(SOCKET_EVENTS.EMOTE_BROADCAST, {
+          userId: user.id,
+          username: user.username,
+          emoteId: emote.id,
+          emoji: emote.emoji,
+          name: emote.name,
+          soundType: emote.soundType,
+          timestamp: now
+        });
+      } catch (err) {
+        // ignore emote error
       }
     });
 

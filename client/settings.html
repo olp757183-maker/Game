@@ -27,7 +27,7 @@
       </nav>
 
       <div class="header-actions">
-        <a href="./store.html" class="icon-btn" title="المتجر" aria-label="المتجر" id="header-store-btn" style="text-decoration: none; display: inline-flex; align-items: center; justify-content: center;">🛍️</a>
+        <a href="./store.html" class="icon-btn" title="المتجر" aria-label="المتجر" id="header-store-btn">🛍️</a>
         <button id="theme-toggle-btn" class="icon-btn" title="Toggle Theme">☀️</button>
         <button id="sound-toggle-btn" class="icon-btn" title="Toggle Sound">🔊</button>
         <button id="lang-toggle-btn" class="btn btn-sm btn-outline">English</button>
@@ -38,12 +38,12 @@
 
   <main class="settings-wrap">
     <div class="settings-card">
-      <h2 style="font-size: 1.6rem; font-weight: 800; margin-bottom: 2rem;">⚙️ إعدادات الموقع</h2>
+      <h2 style="font-size: 1.6rem; font-weight: 800; margin-bottom: 2rem;" data-i18n="settingsTitle">⚙️ إعدادات الموقع</h2>
 
       <!-- Language Setting -->
       <div class="form-group" style="margin-bottom: 2rem;">
-        <label class="form-label">اللغة (Language):</label>
-        <div class="settings-btn-group">
+        <div class="form-label" id="settings-lang-label" data-i18n="settingsLanguageLabel">اللغة:</div>
+        <div class="settings-btn-group" role="group" aria-labelledby="settings-lang-label">
           <button id="lang-ar-btn" class="btn btn-outline">العربية (RTL)</button>
           <button id="lang-en-btn" class="btn btn-outline">English (LTR)</button>
         </div>
@@ -51,8 +51,8 @@
 
       <!-- Theme Setting -->
       <div class="form-group" style="margin-bottom: 2rem;">
-        <label class="form-label">المظهر (Theme):</label>
-        <div class="settings-btn-group">
+        <div class="form-label" id="settings-theme-label" data-i18n="settingsThemeLabel">المظهر:</div>
+        <div class="settings-btn-group" role="group" aria-labelledby="settings-theme-label">
           <button id="theme-dark-btn" class="btn btn-outline">🌙 الوضع الداكن (Dark)</button>
           <button id="theme-light-btn" class="btn btn-outline">☀️ الوضع الفاتح (Light)</button>
         </div>
@@ -60,8 +60,8 @@
 
       <!-- Sound FX Setting -->
       <div class="form-group" style="margin-bottom: 2rem;">
-        <label class="form-label">المؤثرات الصوتية (Sound Effects):</label>
-        <div class="settings-btn-group">
+        <div class="form-label" id="settings-sound-label" data-i18n="settingsSoundLabel">المؤثرات الصوتية:</div>
+        <div class="settings-btn-group" role="group" aria-labelledby="settings-sound-label">
           <button id="sound-on-btn" class="btn btn-outline">🔊 تفعيل الصوت</button>
           <button id="sound-off-btn" class="btn btn-outline">🔇 كتم الصوت</button>
         </div>
@@ -69,8 +69,8 @@
 
       <!-- Game Skins Setting -->
       <div class="form-group" style="margin-bottom: 2rem; border-top: 1px solid var(--border); padding-top: 2rem;">
-        <label class="form-label">أشكال الورق - UNO Skins:</label>
-        <div class="settings-btn-group" id="uno-skins-container">
+        <div class="form-label" id="settings-skins-label" data-i18n="settingsUnoSkinsLabel">أشكال الورق - أونو:</div>
+        <div class="settings-btn-group" id="uno-skins-container" role="group" aria-labelledby="settings-skins-label">
           <button class="btn btn-outline skin-btn active" data-game="uno" data-skin="default">الأساسي (Default)</button>
           <button class="btn btn-outline skin-btn" data-game="uno" data-skin="dark">الداكن (Dark Cards)</button>
           <button class="btn btn-outline skin-btn" data-game="uno" data-skin="neon">نيون (Neon)</button>

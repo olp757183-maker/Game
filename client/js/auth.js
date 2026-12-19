@@ -286,8 +286,23 @@ document.addEventListener('DOMContentLoaded', () => {
   // Login Form
   const loginForm = document.getElementById('login-form');
   if (loginForm) {
+    const loginErrorBanner = document.getElementById('login-error-banner');
+    const clearLoginError = () => {
+      if (loginErrorBanner) {
+        loginErrorBanner.textContent = '';
+        loginErrorBanner.classList.remove('visible');
+      }
+      document.getElementById('identifier')?.classList.remove('is-invalid');
+      document.getElementById('password')?.classList.remove('is-invalid');
+    };
+
+    document.getElementById('identifier')?.addEventListener('input', clearLoginError);
+    document.getElementById('password')?.addEventListener('input', clearLoginError);
+
     loginForm.addEventListener('submit', async (e) => {
       e.preventDefault();
+      clearLoginError();
+
       const identifier = document.getElementById('identifier')?.value.trim();
       const password = document.getElementById('password')?.value;
 
@@ -307,32 +322,60 @@ document.addEventListener('DOMContentLoaded', () => {
         }, 600);
       } catch (err) {
         sfx.errorBuzz();
-        showToast(err.message, 'error');
+        const msg = err.message || (i18n.getLanguage() === 'ar' ? 'بيانات الدخول غير صحيحة' : 'Invalid credentials');
+        if (loginErrorBanner) {
+          loginErrorBanner.textContent = `⚠️ ${msg}`;
+          loginErrorBanner.classList.add('visible');
+        }
+        document.getElementById('identifier')?.classList.add('is-invalid');
+        document.getElementById('password')?.classList.add('is-invalid');
+        showToast(msg, 'error');
       }
     });
   }
 
-  // Quick Guest Login
+  // Quick Guest Login (using styled modal instead of window.prompt)
   const guestBtn = document.getElementById('guest-login-btn');
+  const guestModalForm = document.getElementById('guest-login-form');
+  const guestNicknameInput = document.getElementById('guest-nickname-input');
+
+  async function submitGuestLogin(nickname) {
+    try {
+      await api.guest(nickname || null);
+      sfx.click();
+      ui.closeModal('guest-login-modal');
+      showToast(i18n.t('loginSuccess'), 'success');
+      setTimeout(() => {
+        const redirect = getSafeRedirect();
+        if (redirect) {
+          window.location.href = redirect;
+        } else {
+          window.location.href = '/lobby.html';
+        }
+      }, 500);
+    } catch (err) {
+      sfx.errorBuzz();
+      showToast(err.message, 'error');
+    }
+  }
+
   if (guestBtn) {
-    guestBtn.addEventListener('click', async () => {
-      try {
-        const nickname = prompt(i18n.getLanguage() === 'ar' ? 'أدخل اسمك المستعار (اختياري):' : 'Enter a nickname (optional):', '');
-        await api.guest(nickname || null);
-        sfx.click();
-        showToast(i18n.t('loginSuccess'), 'success');
-        setTimeout(() => {
-          const redirect = getSafeRedirect();
-          if (redirect) {
-            window.location.href = redirect;
-          } else {
-            window.location.href = '/lobby.html';
-          }
-        }, 500);
-      } catch (err) {
-        sfx.errorBuzz();
-        showToast(err.message, 'error');
+    guestBtn.addEventListener('click', () => {
+      if (document.getElementById('guest-login-modal')) {
+        if (guestNicknameInput) guestNicknameInput.value = '';
+        ui.openModal('guest-login-modal');
+        setTimeout(() => guestNicknameInput?.focus(), 50);
+      } else {
+        submitGuestLogin(null);
       }
+    });
+  }
+
+  if (guestModalForm) {
+    guestModalForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const nickname = guestNicknameInput ? guestNicknameInput.value.trim() : '';
+      await submitGuestLogin(nickname);
     });
   }
 });

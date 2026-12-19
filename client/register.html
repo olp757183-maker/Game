@@ -28,7 +28,7 @@
     <div class="auth-card">
       <div class="auth-header">
         <h1 data-i18n="registerTitle">إنشاء حساب جديد</h1>
-        <p class="auth-subtitle">انضم والعب واحفظ نتائجك وإحصائياتك</p>
+        <p class="auth-subtitle" data-i18n="registerSubtitle">انضم والعب واحفظ نتائجك وإحصائياتك</p>
       </div>
 
       <form id="register-form" class="auth-form" novalidate>
@@ -41,12 +41,12 @@
         <div class="form-group" id="group-email">
           <label class="form-label" for="email" data-i18n="emailLabel">البريد الإلكتروني:</label>
           <input type="email" id="email" class="form-control" placeholder="player@example.com" autocomplete="email" aria-describedby="email-error">
-          <div id="email-domain-suggestions" class="email-domain-suggestions" aria-label="النطاق المقترح">
-            <span class="suggestions-label">نطاق مقترح:</span>
-            <button type="button" class="domain-chip default-chip" data-domain="@gmail.com" title="إكمال إلى @gmail.com">@gmail.com</button>
-            <button type="button" class="domain-chip" data-domain="@outlook.com" title="إكمال إلى @outlook.com">@outlook.com</button>
-            <button type="button" class="domain-chip" data-domain="@yahoo.com" title="إكمال إلى @yahoo.com">@yahoo.com</button>
-            <button type="button" class="domain-chip" data-domain="@hotmail.com" title="إكمال إلى @hotmail.com">@hotmail.com</button>
+          <div id="email-domain-suggestions" class="email-domain-suggestions" aria-label="Suggested email domains">
+            <span class="suggestions-label" data-i18n="suggestedDomainLabel">نطاق مقترح:</span>
+            <button type="button" class="domain-chip default-chip" data-domain="@gmail.com">@gmail.com</button>
+            <button type="button" class="domain-chip" data-domain="@outlook.com">@outlook.com</button>
+            <button type="button" class="domain-chip" data-domain="@yahoo.com">@yahoo.com</button>
+            <button type="button" class="domain-chip" data-domain="@hotmail.com">@hotmail.com</button>
           </div>
           <div class="field-error" id="email-error" role="alert" aria-live="polite"></div>
         </div>
@@ -65,14 +65,14 @@
 
         <!-- Avatar Selection -->
         <div class="form-group">
-          <label class="form-label">اختر الأفاتار:</label>
-          <div class="avatar-selection">
-            <label style="cursor: pointer;"><input type="radio" name="avatar" value="avatar1" checked style="display:none;"><div class="avatar-badge avatar1"></div></label>
-            <label style="cursor: pointer;"><input type="radio" name="avatar" value="avatar2" style="display:none;"><div class="avatar-badge avatar2"></div></label>
-            <label style="cursor: pointer;"><input type="radio" name="avatar" value="avatar3" style="display:none;"><div class="avatar-badge avatar3"></div></label>
-            <label style="cursor: pointer;"><input type="radio" name="avatar" value="avatar4" style="display:none;"><div class="avatar-badge avatar4"></div></label>
-            <label style="cursor: pointer;"><input type="radio" name="avatar" value="avatar5" style="display:none;"><div class="avatar-badge avatar5"></div></label>
-            <label style="cursor: pointer;"><input type="radio" name="avatar" value="avatar6" style="display:none;"><div class="avatar-badge avatar6"></div></label>
+          <div class="form-label" id="avatar-group-label" data-i18n="chooseAvatarLabel">اختر الأفاتار:</div>
+          <div class="avatar-selection" role="radiogroup" aria-labelledby="avatar-group-label">
+            <label style="cursor: pointer;"><input type="radio" name="avatar" value="avatar1" checked class="sr-only" aria-label="Avatar 1"><div class="avatar-badge avatar1"></div></label>
+            <label style="cursor: pointer;"><input type="radio" name="avatar" value="avatar2" class="sr-only" aria-label="Avatar 2"><div class="avatar-badge avatar2"></div></label>
+            <label style="cursor: pointer;"><input type="radio" name="avatar" value="avatar3" class="sr-only" aria-label="Avatar 3"><div class="avatar-badge avatar3"></div></label>
+            <label style="cursor: pointer;"><input type="radio" name="avatar" value="avatar4" class="sr-only" aria-label="Avatar 4"><div class="avatar-badge avatar4"></div></label>
+            <label style="cursor: pointer;"><input type="radio" name="avatar" value="avatar5" class="sr-only" aria-label="Avatar 5"><div class="avatar-badge avatar5"></div></label>
+            <label style="cursor: pointer;"><input type="radio" name="avatar" value="avatar6" class="sr-only" aria-label="Avatar 6"><div class="avatar-badge avatar6"></div></label>
           </div>
         </div>
 
@@ -89,7 +89,7 @@
   </main>
 
   <footer class="site-footer">
-    <p>© 2026 Classic Games Online</p>
+    <p data-i18n="footerShort">© 2026 Classic Games Online</p>
   </footer>
 
   <script type="module" src="./js/auth.js"></script>

@@ -24,7 +24,11 @@
       </div>
 
       <button id="copy-room-link-btn" class="btn btn-sm btn-outline" title="Copy full room link">
-        🔗 <span class="hide-on-mobile-tiny">مشاركة</span>
+        🔗 <span class="hide-on-mobile-tiny" data-i18n="shareRoomBtn">مشاركة</span>
+      </button>
+
+      <button id="invite-friend-room-btn" class="btn btn-sm btn-outline" title="Invite Friend">
+        📨 <span class="hide-on-mobile-tiny" data-i18n="inviteFriendBtn">دعوة صديق</span>
       </button>
 
       <div class="room-game-title" id="room-game-title">Loading...</div>
@@ -64,9 +68,11 @@
       <div class="sidebar-tab-panel active" id="panel-chat">
         <div class="chat-messages-container" id="chat-messages-scroll">
           <div class="chat-bubble system-message">
-            <span>📢 مرحبًا بك في الغرفة!</span>
+            <span data-i18n="roomWelcomeMsg">📢 مرحبًا بك في الغرفة!</span>
           </div>
         </div>
+
+        <div id="quick-emotes-bar" class="quick-emotes-bar" style="display: none;"></div>
 
         <form id="chat-form" class="chat-input-bar">
           <input type="text" id="chat-input-text" class="chat-input" placeholder="اكتب رسالة..." data-i18n-placeholder="sendMsgPlaceholder" maxlength="200" autocomplete="off">
@@ -80,6 +86,17 @@
       </div>
     </aside>
   </main>
+
+  <!-- Invite Friend Modal -->
+  <div id="room-invite-modal" class="modal-backdrop">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3 class="modal-title" data-i18n="inviteFriendBtn">📨 دعوة صديق للغرفة</h3>
+        <button type="button" class="modal-close-btn" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body" id="room-invite-friends-list"></div>
+    </div>
+  </div>
 
   <script src="/socket.io/socket.io.js"></script>
   <script type="module" src="/js/room.js"></script>

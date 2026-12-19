@@ -19,7 +19,10 @@ let activeGameFilter = 'all';
 const GAME_PLAYERS_CONFIG = {
   uno: { min: 2, max: 8, options: [2, 3, 4, 6, 8], default: 4 },
   chess: { min: 2, max: 2, options: [2], default: 2 },
-  domino: { min: 2, max: 4, options: [2, 3, 4], default: 4 }
+  domino: { min: 2, max: 4, options: [2, 3, 4], default: 4 },
+  draw: { min: 2, max: 10, options: [2, 4, 6, 8, 10], default: 6 },
+  battleship: { min: 2, max: 2, options: [2], default: 2 },
+  spyfall: { min: 3, max: 12, options: [3, 4, 6, 8, 10, 12], default: 6 }
 };
 
 document.addEventListener('DOMContentLoaded', async () => {
@@ -123,9 +126,15 @@ function renderRoomsTable() {
         </span>
       </td>
       <td data-label="${i18n.t('actionCol') || 'الإجراء'}">
-        <button class="btn btn-sm btn-primary join-room-btn" data-code="${room.code}">
-          ${i18n.t('joinBtn')}
-        </button>
+        ${room.status === 'PLAYING' ? `
+          <a href="/room/${room.code}?spectate=1" class="btn btn-sm btn-outline">
+            👁️ ${i18n.getLanguage() === 'ar' ? 'مشاهدة' : 'Watch'}
+          </a>
+        ` : `
+          <button class="btn btn-sm btn-primary join-room-btn" data-code="${room.code}">
+            ${i18n.t('joinBtn')}
+          </button>
+        `}
       </td>
     </tr>
   `).join('');
@@ -197,6 +206,9 @@ function setupLobbyEvents() {
   if (searchInput) {
     searchInput.addEventListener('input', () => renderRoomsTable());
   }
+
+  // Friends System in Lobby
+  setupFriendsSection();
 
   // Create Room Button
   const openCreateModalBtn = document.getElementById('open-create-room-btn');
@@ -322,7 +334,9 @@ function updatePlayerCountGrid(gameType) {
   if (!container || !hiddenInput) return;
 
   const config = GAME_PLAYERS_CONFIG[gameType] || { min: 2, max: 4, options: [2, 3, 4], default: 4 };
-  const allCounts = [2, 3, 4, 6, 8];
+  const allCounts = gameType === 'draw'
+    ? [2, 4, 6, 8, 10]
+    : (gameType === 'spyfall' ? [3, 4, 6, 8, 10, 12] : [2, 3, 4, 6, 8]);
 
   let currentVal = parseInt(hiddenInput.value, 10);
   if (!config.options.includes(currentVal)) {
@@ -371,7 +385,7 @@ function updateRulesEditorFields(gameType) {
           </button>
           <div class="accordion-content">
             <div class="form-group">
-              <label class="form-label">${i18n.t('startingCardsRule')}:</label>
+              <label class="form-label" for="rule-starting-cards">${i18n.t('startingCardsRule')}:</label>
               <input type="number" id="rule-starting-cards" class="form-control" min="3" max="15" value="${defaults.startingCards}">
             </div>
             <div class="form-group">
@@ -393,13 +407,31 @@ function updateRulesEditorFields(gameType) {
             <div class="form-group">
               <label class="form-label" style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer;">
                 <input type="checkbox" id="rule-stacking" ${defaults.stacking ? 'checked' : ''}>
-                <span>${i18n.t('stackingRule')} (+2 / +4 Stacking)</span>
+                <span>${i18n.t('stackingRule')}</span>
+              </label>
+            </div>
+            <div class="form-group">
+              <label class="form-label" style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer;">
+                <input type="checkbox" id="rule-brutal-stacking" ${defaults.brutalStacking ? 'checked' : ''}>
+                <span>${i18n.t('brutalStackingRule')}</span>
+              </label>
+            </div>
+            <div class="form-group">
+              <label class="form-label" style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer;">
+                <input type="checkbox" id="rule-seven-zero" ${defaults.sevenZero ? 'checked' : ''}>
+                <span>${i18n.t('sevenZeroRule')}</span>
               </label>
             </div>
             <div class="form-group">
               <label class="form-label" style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer;">
                 <input type="checkbox" id="rule-jump-in" ${defaults.jumpIn ? 'checked' : ''}>
-                <span>${i18n.t('jumpInRule')} (Jump-In out of turn)</span>
+                <span>${i18n.t('jumpInRule')}</span>
+              </label>
+            </div>
+            <div class="form-group">
+              <label class="form-label" style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer;">
+                <input type="checkbox" id="rule-multi-card-drop" ${defaults.multiCardDrop ? 'checked' : ''}>
+                <span>${i18n.t('multiCardDropRule')}</span>
               </label>
             </div>
           </div>
@@ -413,7 +445,7 @@ function updateRulesEditorFields(gameType) {
           </button>
           <div class="accordion-content">
             <div class="form-group">
-              <label class="form-label">${i18n.t('turnTimerRule')}:</label>
+              <label class="form-label" for="rule-turn-timer">${i18n.t('turnTimerRule')}:</label>
               <select id="rule-turn-timer" class="form-control">
                 <option value="0">${i18n.t('timerOff')}</option>
                 <option value="30">30 ${i18n.t('secondsLabel')}</option>
@@ -482,6 +514,115 @@ function updateRulesEditorFields(gameType) {
         </div>
       </div>
     `;
+  } else if (gameType === 'draw') {
+    container.innerHTML = `
+      <div class="rules-accordion">
+        <div class="accordion-item open">
+          <button type="button" class="accordion-header">
+            <span>🎨 إعدادات الرسم والتخمين (Draw & Guess)</span>
+            <span class="accordion-icon">▼</span>
+          </button>
+          <div class="accordion-content">
+            <div class="form-group">
+              <label class="form-label" for="rule-draw-rounds">عدد الجولات (Rounds):</label>
+              <select id="rule-draw-rounds" class="form-control">
+                <option value="2">2 جولات</option>
+                <option value="3" selected>3 جولات</option>
+                <option value="4">4 جولات</option>
+                <option value="5">5 جولات</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="rule-draw-time">وقت الرسم لكل دور (Draw Time):</label>
+              <select id="rule-draw-time" class="form-control">
+                <option value="60">60 ثانية</option>
+                <option value="80" selected>80 ثانية</option>
+                <option value="100">100 ثانية</option>
+                <option value="120">120 ثانية</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="rule-choose-time">وقت اختيار الكلمة (Choose Time):</label>
+              <select id="rule-choose-time" class="form-control">
+                <option value="10">10 ثوانٍ</option>
+                <option value="15" selected>15 ثانية</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+  } else if (gameType === 'battleship') {
+    container.innerHTML = `
+      <div class="rules-accordion">
+        <div class="accordion-item open">
+          <button type="button" class="accordion-header">
+            <span>⚓ قوانين معركة السفن (Battleship 3D)</span>
+            <span class="accordion-icon">▼</span>
+          </button>
+          <div class="accordion-content">
+            <div class="form-group">
+              <label class="form-label" style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer;">
+                <input type="checkbox" id="rule-extra-turn-hit" ${defaults.extraTurnOnHit ? 'checked' : ''}>
+                <span>${i18n.t('extraTurnOnHitRule')}</span>
+              </label>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="rule-bs-turn-timer">${i18n.t('turnTimerRule')}:</label>
+              <select id="rule-bs-turn-timer" class="form-control">
+                <option value="0">${i18n.t('timerOff')}</option>
+                <option value="30">30 ${i18n.t('secondsLabel')}</option>
+                <option value="45" selected>45 ${i18n.t('secondsLabel')}</option>
+                <option value="60">60 ${i18n.t('secondsLabel')}</option>
+                <option value="90">90 ${i18n.t('secondsLabel')}</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+  } else if (gameType === 'spyfall') {
+    container.innerHTML = `
+      <div class="rules-accordion">
+        <div class="accordion-item open">
+          <button type="button" class="accordion-header">
+            <span>🕵️ إعدادات الجاسوس / برا السالفة (Spyfall)</span>
+            <span class="accordion-icon">▼</span>
+          </button>
+          <div class="accordion-content">
+            <div class="form-group">
+              <label class="form-label" for="rule-spy-category">${i18n.t('spyCategoryRule')}:</label>
+              <select id="rule-spy-category" class="form-control">
+                <option value="places" selected>🗺️ أماكن (Places)</option>
+                <option value="food">🍔 أكلات (Food)</option>
+                <option value="animals">🦁 حيوانات (Animals)</option>
+                <option value="jobs">💼 مهن (Jobs)</option>
+                <option value="games">🎮 ألعاب فيديو (Video Games)</option>
+                <option value="random">🎲 عشوائي (كل الفئات)</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="rule-spy-time">${i18n.t('spyRoundTimeRule')}:</label>
+              <select id="rule-spy-time" class="form-control">
+                <option value="180">3 دقائق</option>
+                <option value="300">5 دقائق</option>
+                <option value="360" selected>6 دقائق</option>
+                <option value="480">8 دقائق</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="rule-spy-rounds">${i18n.t('spyRoundsRule')}:</label>
+              <select id="rule-spy-rounds" class="form-control">
+                <option value="1" selected>جولة واحدة (سريع)</option>
+                <option value="2">جولتان</option>
+                <option value="3">3 جولات</option>
+                <option value="5">5 جولات</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
   }
 
   // Setup accordion toggle listeners
@@ -500,8 +641,11 @@ function collectRulesFromForm(gameType) {
   if (gameType === 'uno') {
     rules.startingCards = parseInt(document.getElementById('rule-starting-cards')?.value || '7', 10);
     rules.stacking = document.getElementById('rule-stacking')?.checked ?? true;
-    rules.jumpIn = document.getElementById('rule-jump-in')?.checked ?? true;
+    rules.brutalStacking = document.getElementById('rule-brutal-stacking')?.checked ?? false;
+    rules.sevenZero = document.getElementById('rule-seven-zero')?.checked ?? false;
+    rules.jumpIn = document.getElementById('rule-jump-in')?.checked ?? false;
     rules.drawUntilPlayable = document.getElementById('rule-draw-until-playable')?.checked ?? false;
+    rules.multiCardDrop = document.getElementById('rule-multi-card-drop')?.checked ?? false;
     rules.turnTimer = parseInt(document.getElementById('rule-turn-timer')?.value || '60', 10);
   } else if (gameType === 'chess') {
     rules.timeControl = parseInt(document.getElementById('rule-time-control')?.value || '300', 10);
@@ -509,6 +653,110 @@ function collectRulesFromForm(gameType) {
   } else if (gameType === 'domino') {
     rules.startingTiles = parseInt(document.getElementById('rule-starting-tiles')?.value || '7', 10);
     rules.targetScore = parseInt(document.getElementById('rule-target-score')?.value || '100', 10);
+  } else if (gameType === 'draw') {
+    rules.rounds = parseInt(document.getElementById('rule-draw-rounds')?.value || '3', 10);
+    rules.drawTime = parseInt(document.getElementById('rule-draw-time')?.value || '80', 10);
+    rules.chooseTime = parseInt(document.getElementById('rule-choose-time')?.value || '15', 10);
+  } else if (gameType === 'battleship') {
+    rules.extraTurnOnHit = document.getElementById('rule-extra-turn-hit')?.checked ?? false;
+    rules.turnTimer = parseInt(document.getElementById('rule-bs-turn-timer')?.value || '45', 10);
+  } else if (gameType === 'spyfall') {
+    rules.category = document.getElementById('rule-spy-category')?.value || 'places';
+    rules.roundTime = parseInt(document.getElementById('rule-spy-time')?.value || '360', 10);
+    rules.rounds = parseInt(document.getElementById('rule-spy-rounds')?.value || '1', 10);
   }
   return rules;
+}
+
+
+async function setupFriendsSection() {
+  const user = api.getUser();
+  const section = document.getElementById('lobby-friends-section');
+  if (!section) return;
+  if (!user || user.isGuest) {
+    section.style.display = 'none';
+    return;
+  }
+
+  const form = document.getElementById('add-friend-form');
+  form?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const input = document.getElementById('add-friend-username');
+    const uname = input?.value.trim();
+    if (!uname) return;
+    try {
+      await api.sendFriendRequest(uname);
+      input.value = '';
+      sfx.click();
+      showToast(i18n.getLanguage() === 'ar' ? 'تم إرسال طلب الصداقة!' : 'Friend request sent!', 'success');
+      loadFriendsUI();
+    } catch (err) {
+      sfx.errorBuzz();
+      showToast(err.message, 'error');
+    }
+  });
+
+  await loadFriendsUI();
+}
+
+async function loadFriendsUI() {
+  const reqBox = document.getElementById('pending-friend-requests');
+  const listBox = document.getElementById('friends-list-container');
+  if (!listBox) return;
+  const isAr = i18n.getLanguage() === 'ar';
+
+  try {
+    const { friends = [], pendingRequests = [] } = await api.getFriends();
+
+    if (reqBox) {
+      reqBox.innerHTML = pendingRequests.map(r => `
+        <div style="display:flex;align-items:center;justify-content:space-between;background:var(--surface-alt);border:1px solid var(--border);border-radius:8px;padding:0.5rem 0.75rem;margin-bottom:0.4rem;">
+          <span>📩 <strong>${escapeHtml(r.username)}</strong> ${isAr ? 'أرسل لك طلب صداقة' : 'sent you a friend request'}</span>
+          <div style="display:flex;gap:0.4rem;">
+            <button type="button" class="btn btn-xs btn-primary btn-accept-fr" data-id="${r.id}">${isAr ? 'قبول' : 'Accept'}</button>
+            <button type="button" class="btn btn-xs btn-outline btn-decline-fr" data-id="${r.id}">${isAr ? 'رفض' : 'Decline'}</button>
+          </div>
+        </div>
+      `).join('');
+
+      reqBox.querySelectorAll('.btn-accept-fr').forEach(b => b.addEventListener('click', async () => {
+        await api.respondFriendRequest(b.getAttribute('data-id'), true);
+        loadFriendsUI();
+      }));
+      reqBox.querySelectorAll('.btn-decline-fr').forEach(b => b.addEventListener('click', async () => {
+        await api.respondFriendRequest(b.getAttribute('data-id'), false);
+        loadFriendsUI();
+      }));
+    }
+
+    if (friends.length === 0) {
+      listBox.innerHTML = `<div style="color:var(--text-muted);font-size:0.9rem;">${isAr ? 'لا يوجد أصدقاء بعد. أضف أصدقاءك بالاسم للعب معاً!' : 'No friends yet. Add friends by username to play together!'}</div>`;
+      return;
+    }
+
+    listBox.innerHTML = friends.map(f => {
+      const statusText = f.inGame
+        ? (isAr ? `🎮 داخل لعبة (${(f.gameType || '').toUpperCase()})` : `🎮 In Game (${(f.gameType || '').toUpperCase()})`)
+        : (f.online ? (isAr ? '🟢 متصل' : '🟢 Online') : (isAr ? '⚪ غير متصل' : '⚪ Offline'));
+      return `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;background:var(--surface-alt);border:1px solid var(--border);border-radius:10px;padding:0.65rem 0.8rem;">
+          <div>
+            <div style="font-weight:700;">${escapeHtml(f.username)}</div>
+            <div style="font-size:0.78rem;color:var(--text-muted);">${statusText}</div>
+          </div>
+          <div style="display:flex;gap:0.35rem;align-items:center;">
+            ${f.inGame && f.roomCode ? `<a href="/room/${encodeURIComponent(f.roomCode)}?spectate=1" class="btn btn-xs btn-outline" title="${isAr ? 'مشاهدة' : 'Watch'}">👁️</a>` : ''}
+            <button type="button" class="btn btn-xs btn-outline btn-remove-friend" data-id="${f.id}" title="${isAr ? 'إزالة' : 'Remove'}">✕</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    listBox.querySelectorAll('.btn-remove-friend').forEach(b => b.addEventListener('click', async () => {
+      await api.removeFriend(b.getAttribute('data-id'));
+      loadFriendsUI();
+    }));
+  } catch (err) {
+    // ignore if guest
+  }
 }

@@ -28,7 +28,7 @@
       </nav>
 
       <div class="header-actions">
-        <a href="./store.html" class="icon-btn" title="المتجر" aria-label="المتجر" id="header-store-btn" style="text-decoration: none; display: inline-flex; align-items: center; justify-content: center;">🛍️</a>
+        <a href="./store.html" class="icon-btn" title="المتجر" aria-label="المتجر" id="header-store-btn">🛍️</a>
         <button id="theme-toggle-btn" class="icon-btn" title="Toggle Theme">☀️</button>
         <button id="sound-toggle-btn" class="icon-btn" title="Toggle Sound">🔊</button>
         <button id="lang-toggle-btn" class="btn btn-sm btn-outline">English</button>
@@ -44,20 +44,38 @@
       <div class="games-shelf">
         <div class="game-shelf-card" data-game="uno">
           <div class="game-card-icon">🎴</div>
-          <h3 class="game-card-title">UNO</h3>
-          <p class="game-card-players">2-8 Players</p>
+          <h3 class="game-card-title" data-i18n="gameUnoTitle">أونو (UNO)</h3>
+          <p class="game-card-players" data-i18n="gameUnoPlayers">2-8 لاعبين</p>
         </div>
 
         <div class="game-shelf-card" data-game="chess">
           <div class="game-card-icon">♟️</div>
-          <h3 class="game-card-title">شطرنج (Chess)</h3>
-          <p class="game-card-players">2 Players</p>
+          <h3 class="game-card-title" data-i18n="gameChessTitle">شطرنج</h3>
+          <p class="game-card-players" data-i18n="gameChessPlayers">لاعبان</p>
         </div>
 
         <div class="game-shelf-card" data-game="domino">
           <div class="game-card-icon">🁢</div>
-          <h3 class="game-card-title">دومينو (Domino)</h3>
-          <p class="game-card-players">2-4 Players</p>
+          <h3 class="game-card-title" data-i18n="gameDominoTitle">دومينو</h3>
+          <p class="game-card-players" data-i18n="gameDominoPlayers">2-4 لاعبين</p>
+        </div>
+
+        <div class="game-shelf-card" data-game="draw">
+          <div class="game-card-icon">🎨</div>
+          <h3 class="game-card-title" data-i18n="gameDrawTitle">رسم وتخمين</h3>
+          <p class="game-card-players" data-i18n="gameDrawPlayers">2-10 لاعبين</p>
+        </div>
+
+        <div class="game-shelf-card" data-game="battleship">
+          <div class="game-card-icon">⚓</div>
+          <h3 class="game-card-title" data-i18n="gameBattleshipTitle">معركة السفن 3D</h3>
+          <p class="game-card-players" data-i18n="gameBattleshipPlayers">لاعبان</p>
+        </div>
+
+        <div class="game-shelf-card" data-game="spyfall">
+          <div class="game-card-icon">🕵️</div>
+          <h3 class="game-card-title" data-i18n="gameSpyfallTitle">الجاسوس / برا السالفة</h3>
+          <p class="game-card-players" data-i18n="gameSpyfallPlayers">3-12 لاعب</p>
         </div>
       </div>
     </section>
@@ -81,14 +99,17 @@
     <!-- Filters & Search -->
     <div class="lobby-filters-bar">
       <div class="search-input-wrap">
-        <input type="text" id="room-search-input" class="form-control" placeholder="ابحث برمز الغرفة أو اسم المضيف..." data-i18n-placeholder="searchPlaceholder">
+        <input type="text" id="room-search-input" class="form-control" aria-label="Search rooms" placeholder="ابحث برمز الغرفة أو اسم المضيف..." data-i18n-placeholder="searchPlaceholder">
       </div>
 
       <div class="filter-pills-wrap">
         <button class="filter-pill active" data-filter="all" data-i18n="filterAll">الكل</button>
         <button class="filter-pill" data-filter="uno">UNO</button>
-        <button class="filter-pill" data-filter="chess">شطرنج</button>
-        <button class="filter-pill" data-filter="domino">دومينو</button>
+        <button class="filter-pill" data-filter="chess" data-i18n="gameChessTitle">شطرنج</button>
+        <button class="filter-pill" data-filter="domino" data-i18n="gameDominoTitle">دومينو</button>
+        <button class="filter-pill" data-filter="draw" data-i18n="gameDrawTitle">رسم وتخمين</button>
+        <button class="filter-pill" data-filter="battleship" data-i18n="gameBattleshipTitle">معركة السفن 3D</button>
+        <button class="filter-pill" data-filter="spyfall" data-i18n="gameSpyfallTitle">الجاسوس</button>
       </div>
     </div>
 
@@ -114,6 +135,19 @@
         </tbody>
       </table>
     </div>
+
+    <!-- Friends & Online Presence Section -->
+    <section id="lobby-friends-section" style="margin-top: 2rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 1.25rem;">
+      <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 1rem;">
+        <h3 style="font-size: 1.15rem; font-weight: 800; margin: 0;" data-i18n="friendsSectionTitle">👥 الأصدقاء</h3>
+        <form id="add-friend-form" style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+          <input type="text" id="add-friend-username" class="form-control" style="max-width: 220px;" aria-label="Friend username" data-i18n-placeholder="addFriendPlaceholder" placeholder="أدخل اسم المستخدم لإضافة صديق...">
+          <button type="submit" class="btn btn-sm btn-primary" data-i18n="addFriendBtn">➕ إضافة</button>
+        </form>
+      </div>
+      <div id="pending-friend-requests" style="margin-bottom: 0.75rem;"></div>
+      <div id="friends-list-container" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0.75rem;"></div>
+    </section>
   </main>
 
   <!-- Create Room Modal -->
@@ -127,23 +161,26 @@
       <form id="create-room-form">
         <div class="modal-body">
           <div class="form-group">
-            <label class="form-label" data-i18n="selectGameLabel">اختر اللعبة:</label>
+            <label class="form-label" for="create-room-game" data-i18n="selectGameLabel">اختر اللعبة:</label>
             <select id="create-room-game" class="form-control">
               <option value="uno">UNO (أونو)</option>
               <option value="chess">Chess (شطرنج)</option>
               <option value="domino">Domino (دومينو)</option>
+              <option value="draw">🎨 رسم وتخمين (Draw & Guess)</option>
+              <option value="battleship">⚓ معركة السفن 3D (Battleship)</option>
+              <option value="spyfall">🕵️ الجاسوس / برا السالفة (Spyfall)</option>
             </select>
           </div>
 
           <div class="form-group" id="room-skin-selection-group">
-            <label class="form-label">🎨 مظهر اللعبة (Game Skin):</label>
+            <label class="form-label" for="create-room-skin" data-i18n="gameSkinLabel">🎨 مظهر اللعبة:</label>
             <select id="create-room-skin" class="form-control">
-              <option value="default">الافتراضي (Default)</option>
+              <option value="default" data-i18n="defaultSkinOption">الافتراضي</option>
             </select>
           </div>
 
           <div class="form-group">
-            <label class="form-label" data-i18n="roomTypeLabel">نوع الغرفة:</label>
+            <label class="form-label" for="create-room-privacy" data-i18n="roomTypeLabel">نوع الغرفة:</label>
             <select id="create-room-privacy" class="form-control">
               <option value="public" data-i18n="publicRoom">عامة (تظهر في القائمة)</option>
               <option value="private" data-i18n="privateRoom">خاصة (بالرمز فقط)</option>
@@ -151,8 +188,8 @@
           </div>
 
           <div class="form-group">
-            <label class="form-label" data-i18n="maxPlayersLabel">الحد الأقصى للاعبين:</label>
-            <div class="player-count-grid" id="player-count-buttons-grid">
+            <div class="form-label" id="max-players-label" data-i18n="maxPlayersLabel">الحد الأقصى للاعبين:</div>
+            <div class="player-count-grid" id="player-count-buttons-grid" role="group" aria-labelledby="max-players-label">
               <button type="button" class="player-count-btn" data-count="2">2 لاعبين</button>
               <button type="button" class="player-count-btn" data-count="3">3 لاعبين</button>
               <button type="button" class="player-count-btn active" data-count="4">4 لاعبين</button>
@@ -164,15 +201,15 @@
 
           <!-- Dynamic Game Rules Editor -->
           <div style="margin-top: 1.5rem; border-top: 1px solid var(--border); padding-top: 1rem;">
-            <h4 style="font-size: 0.95rem; font-weight: 800; margin-bottom: 0.75rem; color: var(--accent);">
-              ⚙️ إعدادات وقوانين اللعبة (Rules Editor)
+            <h4 style="font-size: 0.95rem; font-weight: 800; margin-bottom: 0.75rem; color: var(--accent);" data-i18n="rulesEditorTitle">
+              ⚙️ إعدادات وقوانين اللعبة
             </h4>
             <div id="game-specific-rules-container"></div>
           </div>
         </div>
 
         <div class="modal-footer">
-          <button type="button" class="btn btn-outline modal-close-btn">إلغاء</button>
+          <button type="button" class="btn btn-outline modal-close-btn" data-i18n="cancelBtn">إلغاء</button>
           <button type="submit" class="btn btn-primary" data-i18n="createRoom">إنشاء الغرفة</button>
         </div>
       </form>
@@ -190,13 +227,13 @@
       <form id="join-room-form">
         <div class="modal-body">
           <div class="form-group">
-            <label class="form-label" data-i18n="enterRoomCodePrompt">أدخل رمز الغرفة المكون من 6 أحرف:</label>
-            <input type="text" id="join-room-code-input" class="form-control" required maxlength="8" placeholder="مثال: ABC123" style="text-transform: uppercase; font-family: monospace; font-size: 1.2rem; text-align: center; letter-spacing: 2px;">
+            <label class="form-label" for="join-room-code-input" data-i18n="enterRoomCodePrompt">أدخل رمز الغرفة المكون من 6 أحرف:</label>
+            <input type="text" id="join-room-code-input" class="form-control" required maxlength="8" data-i18n-placeholder="roomCodePlaceholder" placeholder="مثال: ABC123" style="text-transform: uppercase; font-family: monospace; font-size: 1.2rem; text-align: center; letter-spacing: 2px;">
           </div>
         </div>
 
         <div class="modal-footer">
-          <button type="button" class="btn btn-outline modal-close-btn">إلغاء</button>
+          <button type="button" class="btn btn-outline modal-close-btn" data-i18n="cancelBtn">إلغاء</button>
           <button type="submit" class="btn btn-primary" data-i18n="joinBtn">انضمام</button>
         </div>
       </form>

@@ -174,10 +174,15 @@ img, video, canvas, svg, iframe, table, input, textarea, select {
     row-gap: 0;
   }
 
-  .mobile-menu-btn {
+  .mobile-menu-btn,
+  .mobile-menu-btn.icon-btn {
     display: inline-flex;
     order: 2;
     margin-inline-start: auto;
+  }
+
+  #header-store-btn {
+    display: inline-flex;
   }
 
   .header-actions {

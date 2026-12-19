@@ -151,14 +151,66 @@ export function renderChess(state, options = {}) {
         </div>
 
         <div class="chess-btn-group">
-          <button id="chess-draw-btn" class="btn btn-sm btn-outline" ${!isMyTurn ? 'disabled' : ''}>
-            🤝 ${i18n.t('chessDrawOfferBtn') || 'عرض تعادل'}
-          </button>
+          ${state.drawOfferedBy && state.drawOfferedBy !== myId ? `
+            <button id="chess-accept-draw-btn" class="btn btn-sm btn-success">
+              ✓ ${i18n.getLanguage() === 'ar' ? 'قبول التعادل' : 'Accept Draw'}
+            </button>
+            <button id="chess-decline-draw-btn" class="btn btn-sm btn-outline">
+              ✕ ${i18n.getLanguage() === 'ar' ? 'رفض التعادل' : 'Decline Draw'}
+            </button>
+          ` : `
+            <button id="chess-draw-btn" class="btn btn-sm btn-outline" ${!isMyTurn ? 'disabled' : ''}>
+              🤝 ${i18n.t('chessDrawOfferBtn') || 'عرض تعادل'}
+            </button>
+          `}
           <button id="chess-resign-btn" class="btn btn-sm btn-danger">
             🏳️ ${i18n.t('chessResignBtn') || 'استسلام'}
           </button>
         </div>
       </div>
+
+      <!-- Captured Pieces, Material Diff & Algebraic Move History -->
+      ${(() => {
+        const capW = state.capturedPieces?.w || [];
+        const capB = state.capturedPieces?.b || [];
+        const adv = state.materialAdvantage || 0;
+        const wIcons = capW.map(t => PIECE_SYMBOLS['b_' + t] || '').join(' ');
+        const bIcons = capB.map(t => PIECE_SYMBOLS['w_' + t] || '').join(' ');
+        const moves = state.moveHistory || [];
+        const pairs = [];
+        for (let i = 0; i < moves.length; i += 2) {
+          pairs.push({
+            num: Math.floor(i / 2) + 1,
+            w: moves[i]?.notation || '',
+            b: moves[i + 1]?.notation || ''
+          });
+        }
+        const isAr = i18n.getLanguage() === 'ar';
+        return `
+          <div class="chess-meta-extras">
+            <div class="chess-captured-row">
+              <div class="captured-group">
+                <span class="captured-label">⬜ ${isAr ? 'أسر الأبيض:' : 'White captured:'}</span>
+                <span class="captured-icons">${wIcons || '—'}</span>
+                ${adv > 0 ? `<span class="material-adv-badge">+${adv}</span>` : ''}
+              </div>
+              <div class="captured-group">
+                <span class="captured-label">⬛ ${isAr ? 'أسر الأسود:' : 'Black captured:'}</span>
+                <span class="captured-icons">${bIcons || '—'}</span>
+                ${adv < 0 ? `<span class="material-adv-badge">+${Math.abs(adv)}</span>` : ''}
+              </div>
+            </div>
+            ${pairs.length > 0 ? `
+              <div class="chess-notation-panel">
+                <div class="notation-title">📝 ${isAr ? 'سجل الحركات' : 'Move History'}</div>
+                <div class="notation-list" dir="ltr">
+                  ${pairs.map(p => `<span class="notation-pair"><strong>${p.num}.</strong> ${escapeHtml(p.w)} ${escapeHtml(p.b)}</span>`).join(' ')}
+                </div>
+              </div>
+            ` : ''}
+          </div>
+        `;
+      })()}
 
       <!-- Pawn Promotion Modal -->
       <div id="chess-promotion-modal" class="wild-modal-backdrop">

@@ -79,6 +79,33 @@ class SoundEffects {
   click() {
     this.playTone(400, 0.04, 'sine', 0.1);
   }
+
+  playEmote(soundType = 'pop') {
+    if (!this.enabled) return;
+    switch (soundType) {
+      case 'clap':
+        this.playTone(720, 0.06, 'triangle', 0.16);
+        setTimeout(() => this.playTone(860, 0.06, 'triangle', 0.16), 90);
+        setTimeout(() => this.playTone(980, 0.08, 'triangle', 0.16), 180);
+        break;
+      case 'laugh':
+        [520, 620, 540, 660].forEach((f, i) => setTimeout(() => this.playTone(f, 0.07, 'sine', 0.15), i * 80));
+        break;
+      case 'fire':
+        this.playTone(300, 0.1, 'sawtooth', 0.12);
+        setTimeout(() => this.playTone(480, 0.12, 'triangle', 0.18), 80);
+        setTimeout(() => this.playTone(720, 0.15, 'triangle', 0.18), 160);
+        break;
+      case 'shock':
+        this.playTone(680, 0.1, 'sine', 0.18);
+        setTimeout(() => this.playTone(340, 0.22, 'sawtooth', 0.14), 100);
+        break;
+      default:
+        this.playTone(580, 0.09, 'sine', 0.16);
+        setTimeout(() => this.playTone(780, 0.08, 'sine', 0.12), 70);
+        break;
+    }
+  }
 }
 
 export const sfx = new SoundEffects();

@@ -7,6 +7,7 @@ import crypto from 'node:crypto';
 import { ROOM_STATUS, ROOM_PRIVACY, GAME_INFO, GAME_TYPES } from '../shared/constants.js';
 import { getEffectiveRules } from '../shared/rules.js';
 import database from './database.js';
+import { createBotProfile, cancelBotTurn } from './bots/bot-manager.js';
 
 // Active in-memory rooms: roomId -> Room
 export const activeRooms = new Map();
@@ -102,11 +103,13 @@ export class Room {
       username: user.username,
       avatar: user.avatar,
       isGuest: user.isGuest,
+      isBot: Boolean(user.isBot),
+      botDifficulty: user.botDifficulty || null,
       preferences: user.preferences || {},
       seat,
       isHost,
       connected: true,
-      ready: isHost, // Host is ready by default
+      ready: isHost || Boolean(user.isBot), // Host & Bots are ready by default
       score: 0,
       joinedAt: Date.now()
     };
@@ -115,6 +118,75 @@ export class Room {
     this.lastActiveAt = Date.now();
     this.version++;
     return playerObj;
+  }
+
+  hasBots() {
+    return this.players.some(p => p.isBot);
+  }
+
+  addBot(requesterId, difficulty = 'medium') {
+    if (requesterId !== this.hostId) {
+      throw new Error('Only the room host can add bots');
+    }
+    if (this.gameType === GAME_TYPES.DRAW || this.gameType === GAME_TYPES.SPYFALL) {
+      throw new Error(this.gameType === GAME_TYPES.SPYFALL
+        ? 'لا يمكن إضافة بوتات في لعبة الجاسوس (برا السالفة)'
+        : 'لا يمكن إضافة بوتات في لعبة الرسم والتخمين');
+    }
+    if (this.status !== ROOM_STATUS.WAITING) {
+      throw new Error('Cannot add bots after game has started');
+    }
+    if (this.players.length >= this.maxPlayers) {
+      throw new Error('Room is full');
+    }
+    const botProfile = createBotProfile(this, difficulty);
+    return this.addPlayer(botProfile, false);
+  }
+
+  removeBot(requesterId, botId) {
+    if (requesterId !== this.hostId) {
+      throw new Error('Only the room host can remove bots');
+    }
+    if (this.status !== ROOM_STATUS.WAITING) {
+      throw new Error('Cannot remove bots while game is active');
+    }
+    const idx = this.players.findIndex(p => p.id === botId && p.isBot);
+    if (idx === -1) {
+      throw new Error('Bot not found in room');
+    }
+    const removed = this.players.splice(idx, 1)[0];
+    this.version++;
+    return removed;
+  }
+
+  addSpectator(user) {
+    if (this.players.some(p => p.id === user.id)) return null;
+    if (this.settings.allowSpectators === false) {
+      throw new Error('Spectators are not allowed in this room');
+    }
+    const existing = this.spectators.find(s => s.id === user.id);
+    if (existing) {
+      existing.username = user.username;
+      existing.avatar = user.avatar;
+      return existing;
+    }
+    const spec = {
+      id: user.id,
+      username: user.username,
+      avatar: user.avatar,
+      joinedAt: Date.now()
+    };
+    this.spectators.push(spec);
+    this.version++;
+    return spec;
+  }
+
+  removeSpectator(userId) {
+    const idx = this.spectators.findIndex(s => s.id === userId);
+    if (idx === -1) return null;
+    const removed = this.spectators.splice(idx, 1)[0];
+    this.version++;
+    return removed;
   }
 
   findNextAvailableSeat() {
@@ -270,6 +342,9 @@ export class Room {
     if (requesterId !== this.hostId) {
       throw new Error('Only the host can restart the game');
     }
+    if (this.gameInstance && typeof this.gameInstance.clearPhaseTimer === 'function') {
+      this.gameInstance.clearPhaseTimer();
+    }
     this.status = ROOM_STATUS.WAITING;
     this.gameInstance = null;
     this.rematchVotes.clear();
@@ -282,6 +357,10 @@ export class Room {
     if (!player) throw new Error('Player not in room');
 
     this.rematchVotes.add(userId);
+    // Bots automatically agree to rematch
+    for (const p of this.players) {
+      if (p.isBot) this.rematchVotes.add(p.id);
+    }
     this.version++;
     const activePlayers = this.players.filter(p => p.connected);
     const totalNeeded = Math.max(this.minPlayers, activePlayers.length);
@@ -295,6 +374,9 @@ export class Room {
   }
 
   startNextGame(GameEngineClass) {
+    if (this.gameInstance && typeof this.gameInstance.clearPhaseTimer === 'function') {
+      this.gameInstance.clearPhaseTimer();
+    }
     this.rematchVotes.clear();
     this.status = ROOM_STATUS.PLAYING;
     this.gameInstance = new GameEngineClass({
@@ -365,6 +447,37 @@ export class Room {
       game: gameState,
       myPlayerId: userId,
       isHost: (this.hostId === userId),
+      isSpectator: false,
+      version: this.version,
+      gameStateVersion: this.gameInstance ? (this.gameInstance.version || 1) : 0,
+      serverTime: Date.now()
+    };
+  }
+
+  // Get sanitized room & game state for spectators (NO private hands/tiles!)
+  getStateForSpectator(userId) {
+    const publicRoom = this.getPublicRoomInfo();
+    let gameState = null;
+
+    if (this.gameInstance) {
+      const pub = typeof this.gameInstance.getPublicState === 'function'
+        ? this.gameInstance.getPublicState()
+        : this.gameInstance.getStateForPlayer(null);
+      gameState = {
+        ...pub,
+        myPlayerId: userId,
+        isSpectator: true,
+        myHand: [],
+        myColor: 'spectator'
+      };
+    }
+
+    return {
+      room: publicRoom,
+      game: gameState,
+      myPlayerId: userId,
+      isHost: false,
+      isSpectator: true,
       version: this.version,
       gameStateVersion: this.gameInstance ? (this.gameInstance.version || 1) : 0,
       serverTime: Date.now()
@@ -413,8 +526,12 @@ export const rooms = {
   },
 
   closeRoom(roomId) {
+    cancelBotTurn(roomId);
     const room = activeRooms.get(roomId);
     if (room) {
+      if (room.gameInstance && typeof room.gameInstance.clearPhaseTimer === 'function') {
+        room.gameInstance.clearPhaseTimer();
+      }
       room.status = ROOM_STATUS.CLOSED;
       codeToRoomId.delete(room.code);
       activeRooms.delete(roomId);

@@ -77,7 +77,10 @@ class ApiService {
       const data = await response.json().catch(() => ({}));
 
       if (!response.ok) {
-        const errorMsg = data.errorAr || data.error || 'فشل الطلب من الخادم';
+        const lang = typeof localStorage !== 'undefined' ? (localStorage.getItem('app_lang') || 'ar') : 'ar';
+        const errorMsg = lang === 'en'
+          ? (data.error || data.errorAr || 'Request failed')
+          : (data.errorAr || data.error || 'فشل الطلب من الخادم');
         const err = new Error(errorMsg);
         err.status = response.status;
         err.data = data;
@@ -139,6 +142,22 @@ class ApiService {
     });
     this.setUser(res.user);
     return res.user;
+  }
+
+  async uploadAvatar(dataUrl) {
+    const res = await this.request('/profile/avatar', {
+      method: 'POST',
+      body: JSON.stringify({ dataUrl })
+    });
+    if (res.user) this.setUser(res.user);
+    return res;
+  }
+
+  async changePassword({ currentPassword, newPassword, confirmPassword }) {
+    return this.request('/profile/password', {
+      method: 'PUT',
+      body: JSON.stringify({ currentPassword, newPassword, confirmPassword })
+    });
   }
 
   async getGames() {
@@ -271,6 +290,80 @@ class ApiService {
     return this.request('/admin/skins', {
       method: 'POST',
       body: JSON.stringify(data)
+    });
+  }
+
+  // Emotes Store & Admin
+  async getStoreEmotes() {
+    const res = await this.request('/store/emotes');
+    return res.emotes || [];
+  }
+
+  async purchaseEmote(emoteId) {
+    return this.request(`/store/emotes/${encodeURIComponent(emoteId)}/purchase`, {
+      method: 'POST'
+    });
+  }
+
+  async getAdminEmotes() {
+    const res = await this.request('/admin/emotes');
+    return res.emotes || [];
+  }
+
+  async createAdminEmote(data) {
+    return this.request('/admin/emotes', {
+      method: 'POST',
+      body: JSON.stringify(data)
+    });
+  }
+
+  async deleteAdminEmote(id) {
+    return this.request(`/admin/emotes/${encodeURIComponent(id)}`, {
+      method: 'DELETE'
+    });
+  }
+
+  // Friends & Direct Invites
+  async getFriends() {
+    return this.request('/friends');
+  }
+
+  async sendFriendRequest(username) {
+    return this.request('/friends/request', {
+      method: 'POST',
+      body: JSON.stringify({ username })
+    });
+  }
+
+  async respondFriendRequest(requestId, accept) {
+    return this.request('/friends/respond', {
+      method: 'POST',
+      body: JSON.stringify({ requestId, accept })
+    });
+  }
+
+  async removeFriend(friendId) {
+    return this.request(`/friends/${encodeURIComponent(friendId)}`, {
+      method: 'DELETE'
+    });
+  }
+
+  async inviteFriendToRoom(friendId, roomCode) {
+    return this.request('/friends/invite', {
+      method: 'POST',
+      body: JSON.stringify({ friendId, roomCode })
+    });
+  }
+
+  // Admin Active Rooms
+  async getAdminRooms() {
+    const res = await this.request('/admin/rooms');
+    return res.rooms || [];
+  }
+
+  async closeAdminRoom(roomId) {
+    return this.request(`/admin/rooms/${encodeURIComponent(roomId)}`, {
+      method: 'DELETE'
     });
   }
 

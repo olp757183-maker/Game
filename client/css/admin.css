@@ -340,6 +340,34 @@
   padding: 0.85rem 1rem;
   border-bottom: 1px solid var(--border);
   vertical-align: middle;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+#audit-table td:last-child {
+  max-width: 340px;
+  white-space: normal;
+  line-height: 1.5;
+}
+
+.admin-pagination-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1rem;
+  padding: 0.75rem 1rem;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  font-size: 0.9rem;
+}
+
+.admin-pagination-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
 }
 
 .admin-table tr:hover {

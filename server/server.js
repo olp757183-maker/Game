@@ -11,9 +11,18 @@ import cors from 'cors';
 import fs from 'node:fs';
 import auth from './auth.js';
 import users from './users.js';
-import rooms from './rooms.js';
+import rooms, { activeRooms } from './rooms.js';
 import database from './database.js';
-import { setupSocketServer, broadcastLobbyRoomCreated, broadcastLobbyRoomUpdated, broadcastRoomState, disconnectBannedUser } from './socket.js';
+import {
+  setupSocketServer,
+  broadcastLobbyRoomCreated,
+  broadcastLobbyRoomUpdated,
+  broadcastRoomState,
+  disconnectBannedUser,
+  getUserPresence,
+  sendFriendInviteToUser,
+  forceCloseRoom
+} from './socket.js';
 import { GAME_INFO, GAME_TYPES } from '../shared/constants.js';
 import { validateUsername, validateEmail, validatePassword, validateRoomCode, validateGameType } from '../shared/validation.js';
 import { GAME_ASSETS_SPEC, validateAssetKey, getExpectedTotalCount } from '../shared/game-assets-spec.js';
@@ -66,12 +75,57 @@ app.use('/uploads', express.static(UPLOADS_DIR));
 app.use('/shared', express.static(SHARED_DIR));
 app.use(express.static(CLIENT_DIR, { extensions: ['html'] }));
 
+// Sliding-window Rate Limiter
+const rateLimitBuckets = new Map();
+function createRateLimiter({ windowMs = 60000, max = 30, keyPrefix = 'rl' } = {}) {
+  return (req, res, next) => {
+    const ip = req.ip || req.socket?.remoteAddress || 'unknown';
+    const key = `${keyPrefix}:${ip}`;
+    const now = Date.now();
+    let timestamps = rateLimitBuckets.get(key) || [];
+    timestamps = timestamps.filter(ts => now - ts < windowMs);
+    if (timestamps.length >= max) {
+      return res.status(429).json({
+        error: 'Too many requests, please try again shortly',
+        errorAr: 'محاولات كثيرة جداً، يرجى الانتظار قليلاً ثم المحاولة مرة أخرى'
+      });
+    }
+    timestamps.push(now);
+    rateLimitBuckets.set(key, timestamps);
+    next();
+  };
+}
+setInterval(() => {
+  const now = Date.now();
+  for (const [key, list] of rateLimitBuckets.entries()) {
+    const fresh = list.filter(ts => now - ts < 120000);
+    if (fresh.length === 0) rateLimitBuckets.delete(key);
+    else rateLimitBuckets.set(key, fresh);
+  }
+}, 60000).unref();
+
+const authRateLimit = createRateLimiter({ windowMs: 60000, max: 30, keyPrefix: 'auth' });
+
+// Helper to delete old uploaded avatar file for a user
+function cleanupOldAvatarFile(avatarUrl) {
+  if (!avatarUrl || typeof avatarUrl !== 'string' || !avatarUrl.startsWith('/uploads/avatars/')) return;
+  try {
+    const cleanPath = avatarUrl.split('?')[0].replace(/^\/uploads\//, '');
+    const fullPath = path.join(UPLOADS_DIR, cleanPath);
+    if (fullPath.startsWith(path.join(UPLOADS_DIR, 'avatars')) && fs.existsSync(fullPath)) {
+      fs.unlinkSync(fullPath);
+    }
+  } catch (e) {
+    // ignore cleanup errors
+  }
+}
+
 // ==========================================
 // REST API ROUTES
 // ==========================================
 
 // Register
-app.post('/api/register', async (req, res) => {
+app.post('/api/register', authRateLimit, async (req, res) => {
   try {
     const { username, email, password, confirmPassword, avatar } = req.body;
 
@@ -103,7 +157,7 @@ app.post('/api/register', async (req, res) => {
 });
 
 // Login
-app.post('/api/login', async (req, res) => {
+app.post('/api/login', authRateLimit, async (req, res) => {
   try {
     const { identifier, password } = req.body;
     if (!identifier || !password) {
@@ -140,10 +194,80 @@ app.get('/api/me', auth.middleware, (req, res) => {
 app.put('/api/profile', auth.middleware, (req, res) => {
   try {
     const { username, avatar, preferences } = req.body;
+    if (username !== undefined && username !== null) {
+      const uVal = validateUsername(username);
+      if (!uVal.valid) {
+        return res.status(400).json({ error: uVal.errorEn, errorAr: uVal.errorAr });
+      }
+    }
+    const prevUser = users.getUserById(req.user.id);
+    if (avatar && prevUser?.avatar && prevUser.avatar !== avatar && !avatar.startsWith('/uploads/avatars/')) {
+      cleanupOldAvatarFile(prevUser.avatar);
+    }
     const updated = users.updateProfile(req.user.id, { username, avatar, preferences });
     res.json({ user: users.getUserProfile(updated.id) });
   } catch (err) {
-    res.status(400).json({ error: err.message });
+    res.status(400).json({ error: err.message, errorAr: err.message });
+  }
+});
+
+// Upload custom profile avatar image (auto-cleans old avatar file)
+app.post('/api/profile/avatar', auth.middleware, (req, res) => {
+  try {
+    const { dataUrl } = req.body || {};
+    if (!dataUrl || typeof dataUrl !== 'string') {
+      return res.status(400).json({ error: 'Image data is required', errorAr: 'بيانات الصورة مطلوبة' });
+    }
+    const match = dataUrl.match(/^data:(image\/(?:png|jpeg|jpg|webp|gif));base64,([A-Za-z0-9+/=]+)$/);
+    if (!match) {
+      return res.status(400).json({ error: 'Unsupported image format (PNG, JPG, WEBP, GIF only)', errorAr: 'صيغة الصورة غير مدعومة (PNG, JPG, WEBP, GIF فقط)' });
+    }
+    const mime = match[1];
+    const buffer = Buffer.from(match[2], 'base64');
+    if (buffer.length > 2 * 1024 * 1024) {
+      return res.status(400).json({ error: 'Image too large (max 2MB)', errorAr: 'حجم الصورة كبير جداً (الحد الأقصى 2 ميجابايت)' });
+    }
+
+    const prevUser = users.getUserById(req.user.id);
+    const ext = mime === 'image/jpeg' || mime === 'image/jpg' ? 'jpg' : mime.split('/')[1];
+    const avatarsDir = path.join(UPLOADS_DIR, 'avatars');
+    if (!fs.existsSync(avatarsDir)) {
+      fs.mkdirSync(avatarsDir, { recursive: true });
+    }
+    const safeId = String(req.user.id).replace(/[^a-zA-Z0-9_-]/g, '');
+    const fileName = `${safeId}_${Date.now()}.${ext}`;
+    fs.writeFileSync(path.join(avatarsDir, fileName), buffer);
+
+    if (prevUser?.avatar) {
+      cleanupOldAvatarFile(prevUser.avatar);
+    }
+
+    const avatarUrl = `/uploads/avatars/${fileName}`;
+    const updated = users.updateProfile(req.user.id, { avatar: avatarUrl });
+    res.json({ avatar: avatarUrl, user: users.getUserProfile(updated.id) });
+  } catch (err) {
+    res.status(400).json({ error: err.message, errorAr: err.message });
+  }
+});
+
+// Change account password
+app.put('/api/profile/password', auth.middleware, async (req, res) => {
+  try {
+    const { currentPassword, newPassword, confirmPassword } = req.body || {};
+    if (!currentPassword) {
+      return res.status(400).json({ error: 'Current password is required', errorAr: 'كلمة المرور الحالية مطلوبة' });
+    }
+    const pVal = validatePassword(newPassword);
+    if (!pVal.valid) {
+      return res.status(400).json({ error: pVal.errorEn, errorAr: pVal.errorAr });
+    }
+    if (newPassword !== confirmPassword) {
+      return res.status(400).json({ error: 'New passwords do not match', errorAr: 'كلمتا المرور الجديدتان غير متطابقتين' });
+    }
+    await users.changePassword(req.user.id, { currentPassword, newPassword: pVal.value });
+    res.json({ success: true, message: 'Password updated successfully', messageAr: 'تم تحديث كلمة المرور بنجاح' });
+  } catch (err) {
+    res.status(400).json({ error: err.message, errorAr: err.message });
   }
 });
 
@@ -258,13 +382,16 @@ app.get('/api/admin/users', auth.requirePermission('users.view'), (req, res) => 
   try {
     const { search = '', role = '', isBanned, limit = 100, offset = 0 } = req.query;
     const bannedVal = isBanned === 'true' ? true : isBanned === 'false' ? false : null;
-    const userList = database.getAllUsers({ search, role, isBanned: bannedVal, limit: parseInt(limit, 10) || 100, offset: parseInt(offset, 10) || 0 });
+    const parsedLimit = parseInt(limit, 10) || 100;
+    const parsedOffset = parseInt(offset, 10) || 0;
+    const userList = database.getAllUsers({ search, role, isBanned: bannedVal, limit: parsedLimit, offset: parsedOffset });
+    const total = database.countUsers({ search, role, isBanned: bannedVal });
     const enriched = userList.map(u => ({
       ...u,
       totalPoints: database.getUserTotalScore(u.id),
       permissions: u.role === 'sub_admin' ? database.getAdminPermissions(u.id) : (u.role === 'super_admin' ? ['*'] : [])
     }));
-    res.json({ users: enriched });
+    res.json({ users: enriched, total, limit: parsedLimit, offset: parsedOffset });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -934,6 +1061,207 @@ app.get('/api/store/transactions', auth.middleware, (req, res) => {
     res.json({ transactions });
   } catch (err) {
     res.status(500).json({ error: err.message });
+  }
+});
+
+// ==========================================
+// QUICK EMOTES STORE & ADMIN ROUTES
+// ==========================================
+app.get('/api/store/emotes', (req, res) => {
+  try {
+    const authHeader = req.headers.authorization;
+    const token = authHeader && authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
+    const sessionUser = token ? auth.verifyToken(token) : null;
+    const ownedIds = sessionUser ? database.getUserOwnedEmoteIds(sessionUser.id) : [];
+
+    const list = database.getAllEmotes({ status: 'published' }).map(e => ({
+      ...e,
+      isOwned: e.price === 0 || ownedIds.includes(e.id)
+    }));
+    res.json({ emotes: list });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/store/emotes/:id/purchase', auth.middleware, (req, res) => {
+  try {
+    const result = database.purchaseEmote(req.user.id, req.params.id);
+    res.json({ success: true, ...result });
+  } catch (err) {
+    res.status(400).json({ error: err.message, errorAr: err.message });
+  }
+});
+
+app.get('/api/admin/emotes', auth.requirePermission('skins.view'), (req, res) => {
+  try {
+    res.json({ emotes: database.getAllEmotes() });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/admin/emotes', auth.requirePermission('skins.create'), (req, res) => {
+  try {
+    const { name, emoji, soundType = 'pop', price = 0, status = 'published' } = req.body || {};
+    if (!name || !emoji) {
+      return res.status(400).json({ error: 'Name and emoji are required', errorAr: 'الاسم والإيموجي مطلوبان' });
+    }
+    const created = database.createEmote({
+      name: String(name).trim(),
+      emoji: String(emoji).trim(),
+      soundType: String(soundType || 'pop'),
+      price: Math.max(0, parseInt(price, 10) || 0),
+      status: status === 'draft' ? 'draft' : 'published',
+      createdBy: req.user.username
+    });
+    database.logAdminAction({
+      adminId: req.user.id,
+      adminUsername: req.user.username,
+      action: 'emote.create',
+      targetType: 'emote',
+      targetId: created.id,
+      details: { name: created.name, emoji: created.emoji, price: created.price }
+    });
+    res.status(201).json({ emote: created });
+  } catch (err) {
+    res.status(400).json({ error: err.message, errorAr: err.message });
+  }
+});
+
+app.put('/api/admin/emotes/:id', auth.requirePermission('skins.edit'), (req, res) => {
+  try {
+    const updated = database.updateEmote(req.params.id, req.body || {});
+    if (!updated) return res.status(404).json({ error: 'Emote not found', errorAr: 'التفاعل غير موجود' });
+    res.json({ emote: updated });
+  } catch (err) {
+    res.status(400).json({ error: err.message, errorAr: err.message });
+  }
+});
+
+app.delete('/api/admin/emotes/:id', auth.requirePermission('skins.delete'), (req, res) => {
+  try {
+    database.deleteEmote(req.params.id);
+    database.logAdminAction({
+      adminId: req.user.id,
+      adminUsername: req.user.username,
+      action: 'emote.delete',
+      targetType: 'emote',
+      targetId: req.params.id
+    });
+    res.json({ success: true });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// ==========================================
+// FRIENDS & DIRECT INVITES ROUTES
+// ==========================================
+app.get('/api/friends', auth.middleware, (req, res) => {
+  try {
+    const friends = database.getFriends(req.user.id).map(f => {
+      const presence = getUserPresence(f.id);
+      return { ...f, ...presence };
+    });
+    const pendingRequests = database.getPendingFriendRequests(req.user.id);
+    res.json({ friends, pendingRequests });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/friends/request', auth.middleware, (req, res) => {
+  try {
+    const { username } = req.body || {};
+    if (!username || !String(username).trim()) {
+      return res.status(400).json({ error: 'Username is required', errorAr: 'اسم المستخدم مطلوب' });
+    }
+    const target = database.findUserByUsername(String(username).trim());
+    if (!target || target.isGuest) {
+      return res.status(404).json({ error: 'User not found', errorAr: 'المستخدم غير موجود' });
+    }
+    const result = database.sendFriendRequest(req.user.id, target.id);
+    res.status(201).json({ success: true, ...result });
+  } catch (err) {
+    res.status(400).json({ error: err.message, errorAr: err.message });
+  }
+});
+
+app.post('/api/friends/respond', auth.middleware, (req, res) => {
+  try {
+    const { requestId, accept } = req.body || {};
+    const result = database.respondFriendRequest(requestId, req.user.id, Boolean(accept));
+    res.json({ success: true, ...result });
+  } catch (err) {
+    res.status(400).json({ error: err.message, errorAr: err.message });
+  }
+});
+
+app.delete('/api/friends/:friendId', auth.middleware, (req, res) => {
+  try {
+    database.removeFriend(req.user.id, req.params.friendId);
+    res.json({ success: true });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+app.post('/api/friends/invite', auth.middleware, (req, res) => {
+  try {
+    const { friendId, roomCode } = req.body || {};
+    if (!friendId || !roomCode) {
+      return res.status(400).json({ error: 'friendId and roomCode required', errorAr: 'معرف الصديق ورمز الغرفة مطلوبان' });
+    }
+    if (!database.areFriends(req.user.id, friendId)) {
+      return res.status(403).json({ error: 'You can only invite friends', errorAr: 'يمكنك دعوة الأصدقاء فقط' });
+    }
+    const room = rooms.getRoomByCode(String(roomCode).toUpperCase()) || rooms.getRoomById(roomCode);
+    if (!room) {
+      return res.status(404).json({ error: 'Room not found', errorAr: 'الغرفة غير موجودة' });
+    }
+    const delivered = sendFriendInviteToUser(friendId, {
+      fromUserId: req.user.id,
+      fromUsername: req.user.username,
+      roomCode: room.code,
+      roomId: room.id,
+      gameType: room.gameType
+    });
+    res.json({ success: true, delivered });
+  } catch (err) {
+    res.status(400).json({ error: err.message, errorAr: err.message });
+  }
+});
+
+// ==========================================
+// ADMIN ACTIVE ROOMS MANAGEMENT ROUTES
+// ==========================================
+app.get('/api/admin/rooms', auth.requirePermission('users.view'), (req, res) => {
+  try {
+    const list = Array.from(activeRooms.values()).map(r => r.getPublicRoomInfo());
+    res.json({ rooms: list });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.delete('/api/admin/rooms/:roomId', auth.requirePermission('users.ban'), (req, res) => {
+  try {
+    const closed = forceCloseRoom(req.params.roomId, req.user.username);
+    if (!closed) {
+      return res.status(404).json({ error: 'Room not found', errorAr: 'الغرفة غير موجودة' });
+    }
+    database.logAdminAction({
+      adminId: req.user.id,
+      adminUsername: req.user.username,
+      action: 'room.close',
+      targetType: 'room',
+      targetId: req.params.roomId,
+      details: { code: closed.code, gameType: closed.gameType }
+    });
+    res.json({ success: true });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
   }
 });
 

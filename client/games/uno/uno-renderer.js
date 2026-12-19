@@ -97,6 +97,10 @@ export function renderUNO(state, options = {}) {
   const isMyTurn = (state.currentTurnPlayerId === myId);
   const opponents = state.players.filter(p => p.id !== myId);
   const selectedCardId = options.selectedCardId || null;
+  const multiDropMode = Boolean(options.multiDropMode);
+  const selectedCardIds = Array.isArray(options.selectedCardIds) ? options.selectedCardIds : [];
+  const rules = state.rules || {};
+  const isAr = i18n.getLanguage() === 'ar';
 
   const mySkin = state.room?.players?.find(p => p.id === myId)?.preferences?.gameSkins?.uno || 'default';
 
@@ -177,7 +181,7 @@ export function renderUNO(state, options = {}) {
         </div>
       </div>
 
-      <!-- Turn & Contextual Helper Bar (No standalone action buttons) -->
+      <!-- Turn & Contextual Helper Bar -->
       <div class="game-actions uno-direct-actions">
         ${(state.myHand?.length <= 2) ? `
           <button id="uno-call-btn" class="btn btn-warning uno-shout-btn pulse-glow">
@@ -190,6 +194,17 @@ export function renderUNO(state, options = {}) {
             ⏭ ${i18n.t('unoPassBtn') || 'إنهاء الدور (تمرير)'}
           </button>
         ` : ''}
+
+        ${isMyTurn && rules.multiCardDrop && (state.pendingDraw || 0) === 0 ? `
+          <button id="uno-multi-drop-toggle" class="btn btn-sm ${multiDropMode ? 'btn-primary' : 'btn-outline'}">
+            🎯 ${isAr ? (multiDropMode ? 'إلغاء الرمية الجماعية' : 'رمية جماعية') : (multiDropMode ? 'Cancel Multi-Drop' : 'Multi-Drop')}
+          </button>
+          ${multiDropMode && selectedCardIds.length >= 2 ? `
+            <button id="uno-multi-drop-submit" class="btn btn-sm btn-success">
+              🚀 ${isAr ? `رمي (${selectedCardIds.length}) أوراق` : `Drop (${selectedCardIds.length}) Cards`}
+            </button>
+          ` : ''}
+        ` : ''}
       </div>
 
       <!-- Player Hand Area -->
@@ -201,10 +216,28 @@ export function renderUNO(state, options = {}) {
           ${(state.myHand || []).map(card => renderUnoCard(card, {
             inHand: true,
             isMyTurn,
-            isSelected: (card.id === selectedCardId),
+            isSelected: (card.id === selectedCardId || selectedCardIds.includes(card.id)),
             interactive: true,
             skinId: mySkin
           })).join('')}
+        </div>
+      </div>
+
+      <!-- 7-0 Swap Target Picker Modal -->
+      <div id="seven-swap-modal" class="wild-modal-backdrop">
+        <div class="wild-modal-box">
+          <h3>🔄 ${isAr ? 'اختر لاعباً لتبديل الأوراق معه' : 'Choose a Player to Swap Hands With'}</h3>
+          <p style="color: var(--text-muted); font-size: 0.85rem; margin-bottom: 1rem;">
+            ${isAr ? 'قانون 7-0: ستتبادل جميع أوراقك مع اللاعب المختار' : '7-0 Rule: You will swap your entire hand with the chosen player'}
+          </p>
+          <div class="wild-colors-grid" style="grid-template-columns: 1fr;">
+            ${opponents.map(opp => `
+              <button class="btn btn-outline swap-target-btn" data-target="${opp.id}" style="justify-content: space-between;">
+                <span>${escapeHtml(opp.username)}</span>
+                <span>🎴 ${opp.cardCount || 0}</span>
+              </button>
+            `).join('')}
+          </div>
         </div>
       </div>
 

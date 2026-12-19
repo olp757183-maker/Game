@@ -14,6 +14,9 @@ import { SOCKET_EVENTS } from '../shared/constants.js';
 import UnoClient from '../games/uno/uno-client.js';
 import ChessClient from '../games/chess/chess-client.js';
 import DominoClient from '../games/domino/domino-client.js';
+import DrawClient from '../games/draw/draw-client.js';
+import BattleshipClient from '../games/battleship/battleship-client.js';
+import SpyfallClient from '../games/spyfall/spyfall-client.js';
 
 window.DEBUG_GAME = true;
 
@@ -75,13 +78,29 @@ document.addEventListener('DOMContentLoaded', async () => {
   } catch (err) {
     console.warn('[ROOM_HTTP_FETCH_ERROR] error:', err.message);
     if (err.status === 404 || (err.message && (err.message.includes('not found') || err.message.includes('غير موجودة')))) {
+      const isAr = i18n.getLanguage() === 'ar';
+      const titleEl = document.getElementById('room-game-title');
+      if (titleEl) {
+        titleEl.textContent = isAr ? '⚠️ الغرفة غير موجودة' : '⚠️ Room Not Found';
+      }
+      const codeBadge = document.getElementById('copy-room-code-btn');
+      if (codeBadge) codeBadge.style.display = 'none';
+      const linkBtn = document.getElementById('copy-room-link-btn');
+      if (linkBtn) linkBtn.style.display = 'none';
+      const mobileSidebarBtn = document.getElementById('mobile-sidebar-toggle-btn');
+      if (mobileSidebarBtn) mobileSidebarBtn.style.display = 'none';
+      const sidebar = document.querySelector('.room-sidebar');
+      if (sidebar) sidebar.style.display = 'none';
+      const mainGrid = document.querySelector('.room-main-content');
+      if (mainGrid) mainGrid.style.gridTemplateColumns = '1fr';
+
       const stage = document.getElementById('game-stage-container');
       if (stage) {
         stage.innerHTML = `
           <div class="waiting-screen">
-            <h2 style="color: #ef4444;">⚠️ الغرفة غير موجودة</h2>
-            <p style="margin: 1.25rem 0; font-size: 1.1rem;">لم يتم العثور على الغرفة المطلوبة، ربما تم إغلاقها أو أن الرمز غير صحيح.</p>
-            <a href="/lobby.html" class="btn btn-primary btn-lg" style="margin-top: 1rem;">🚪 العودة لصالة الألعاب</a>
+            <h2 style="color: #ef4444;">${isAr ? '⚠️ الغرفة غير موجودة' : '⚠️ Room Not Found'}</h2>
+            <p style="margin: 1.25rem 0; font-size: 1.1rem;">${isAr ? 'لم يتم العثور على الغرفة المطلوبة، ربما تم إغلاقها أو أن الرمز غير صحيح.' : 'The requested room could not be found. It may have been closed or the code is invalid.'}</p>
+            <a href="/lobby.html" class="btn btn-primary btn-lg" style="margin-top: 1rem;">${isAr ? '🚪 العودة لصالة الألعاب' : '🚪 Back to Lobby'}</a>
           </div>
         `;
       }
@@ -225,6 +244,20 @@ document.addEventListener('DOMContentLoaded', async () => {
         currentRoomData.code = data.roomCode;
       }
     }
+    if (data && data.isSpectator) {
+      const mainEl = document.querySelector('main.room-main-content');
+      if (mainEl && !document.getElementById('spectator-mode-banner')) {
+        const banner = document.createElement('div');
+        banner.id = 'spectator-mode-banner';
+        banner.className = 'spectator-banner';
+        banner.textContent = i18n.getLanguage() === 'ar'
+          ? '👁️ أنت تشاهد المباراة كمتفرج (أوراق اللاعبين مخفية للحفاظ على النزاهة)'
+          : '👁️ You are watching in Spectator Mode (Players’ private hands are hidden)';
+        mainEl.parentElement?.insertBefore(banner, mainEl);
+      }
+      const inviteBtn = document.getElementById('invite-friend-room-btn');
+      if (inviteBtn) inviteBtn.style.display = 'none';
+    }
   });
 
   socket.on(SOCKET_EVENTS.ROOM_PLAYER_JOINED, (data) => {
@@ -278,7 +311,27 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   socket.on(SOCKET_EVENTS.CHAT_BROADCAST, (chatObj) => {
+    if (chatObj?.isGuessCorrect) {
+      sfx.winFanfare();
+    }
     appendChatMessage(chatObj);
+  });
+
+  socket.on(SOCKET_EVENTS.EMOTE_BROADCAST, (em) => {
+    if (!em) return;
+    sfx.playEmote(em.soundType || 'pop');
+    const toast = document.createElement('div');
+    toast.className = 'emote-float-toast';
+    toast.innerHTML = `<span style="font-size:1.5rem;">${escapeHtml(em.emoji)}</span><span>${escapeHtml(em.username)}</span>`;
+    document.body.appendChild(toast);
+    setTimeout(() => toast.remove(), 2300);
+  });
+
+  socket.on(SOCKET_EVENTS.ROOM_CLOSED, (payload) => {
+    const isAr = i18n.getLanguage() === 'ar';
+    const msg = isAr ? (payload?.reason || 'تم إغلاق الغرفة') : (payload?.reasonEn || 'Room has been closed');
+    showToast(msg, 'warning');
+    setTimeout(() => { window.location.href = '/lobby.html'; }, 1500);
   });
 
   socket.on('connect', () => {
@@ -329,7 +382,77 @@ document.addEventListener('DOMContentLoaded', async () => {
     console.warn('[Room] Socket connect warning:', err.message);
   }
 
-  socket.joinRoom(roomId, roomCode);
+  const asSpectator = urlParams.get('spectate') === '1';
+  socket.emit(SOCKET_EVENTS.JOIN_ROOM, { roomId, code: roomCode, asSpectator });
+
+  // Load Quick Emotes Bar (owned + free emotes)
+  (async () => {
+    try {
+      const emotes = await api.getStoreEmotes();
+      const usable = emotes.filter(e => e.isOwned || e.price === 0);
+      const bar = document.getElementById('quick-emotes-bar');
+      if (bar && usable.length > 0) {
+        bar.style.display = 'flex';
+        bar.innerHTML = usable.map(e => `
+          <button type="button" class="quick-emote-btn" data-emote-id="${e.id}" title="${escapeHtml(e.name)}">${escapeHtml(e.emoji)}</button>
+        `).join('');
+        bar.querySelectorAll('.quick-emote-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const targetRoomId = currentRoomData?.id || roomId;
+            if (targetRoomId) {
+              socket.emit(SOCKET_EVENTS.ROOM_EMOTE, { roomId: targetRoomId, emoteId: btn.getAttribute('data-emote-id') });
+            }
+          });
+        });
+      }
+    } catch (e) {}
+  })();
+
+  // Invite Friend Button & Modal (hidden for guest accounts)
+  const inviteBtnEl = document.getElementById('invite-friend-room-btn');
+  if (inviteBtnEl && api.getUser()?.isGuest) {
+    inviteBtnEl.style.display = 'none';
+  }
+  inviteBtnEl?.addEventListener('click', async () => {
+    const listEl = document.getElementById('room-invite-friends-list');
+    const isAr = i18n.getLanguage() === 'ar';
+    if (!listEl) return;
+    ui.openModal('room-invite-modal');
+    listEl.innerHTML = `<div style="text-align:center;padding:1rem;color:var(--text-muted);">${isAr ? 'جاري تحميل الأصدقاء...' : 'Loading friends...'}</div>`;
+    try {
+      const { friends = [] } = await api.getFriends();
+      if (friends.length === 0) {
+        listEl.innerHTML = `<div style="text-align:center;padding:1rem;color:var(--text-muted);">${isAr ? 'لا يوجد أصدقاء بعد. أضف أصدقاء من صالة الألعاب.' : 'No friends yet. Add friends from the Lobby.'}</div>`;
+        return;
+      }
+      listEl.innerHTML = friends.map(f => `
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:0.55rem 0.75rem;border-bottom:1px solid var(--border);">
+          <div>
+            <strong>${escapeHtml(f.username)}</strong>
+            <span style="font-size:0.8rem;color:var(--text-muted);margin-inline-start:0.4rem;">${f.online ? (isAr ? '🟢 متصل' : '🟢 Online') : (isAr ? '⚪ غير متصل' : '⚪ Offline')}</span>
+          </div>
+          <button type="button" class="btn btn-xs btn-primary btn-send-room-invite" data-id="${f.id}">${isAr ? '📨 دعوة' : '📨 Invite'}</button>
+        </div>
+      `).join('');
+      listEl.querySelectorAll('.btn-send-room-invite').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          try {
+            const code = currentRoomData?.code || roomCode;
+            const res = await api.inviteFriendToRoom(btn.getAttribute('data-id'), code);
+            btn.disabled = true;
+            btn.textContent = isAr ? '✓ تم الإرسال' : '✓ Sent';
+            showToast(res.delivered
+              ? (isAr ? 'تم إرسال الدعوة بنجاح!' : 'Invite sent!')
+              : (isAr ? 'الصديق غير متصل حالياً' : 'Friend is currently offline'), res.delivered ? 'success' : 'info');
+          } catch (err) {
+            showToast(err.message, 'error');
+          }
+        });
+      });
+    } catch (err) {
+      listEl.innerHTML = `<div style="color:var(--danger);text-align:center;padding:1rem;">${escapeHtml(err.message)}</div>`;
+    }
+  });
 
   // Setup DOM Event Listeners
   setupRoomDomListeners();
@@ -417,6 +540,9 @@ function handleRoomState(data) {
   if (room.status === 'WAITING') {
     if (existingOverlay) existingOverlay.remove();
     if (existingRoundModal) existingRoundModal.remove();
+    if (currentGameClient && typeof currentGameClient.destroy === 'function') {
+      try { currentGameClient.destroy(); } catch (err) {}
+    }
     renderWaitingLobby(stage, room, amHost);
     currentGameClient = null;
     currentGameData = null;
@@ -480,6 +606,9 @@ function createGameClient(gameType, container, roomId) {
     case 'uno': return new UnoClient(container, roomId);
     case 'chess': return new ChessClient(container, roomId);
     case 'domino': return new DominoClient(container, roomId);
+    case 'draw': return new DrawClient(container, roomId);
+    case 'battleship': return new BattleshipClient(container, roomId);
+    case 'spyfall': return new SpyfallClient(container, roomId);
     default: return null;
   }
 }
@@ -507,6 +636,7 @@ function renderWaitingLobby(stage, room, isHost) {
   });
   const uniquePlayers = Array.from(uniqueMap.values());
 
+  const isAr = i18n.getLanguage() === 'ar';
   const slots = [];
   for (let i = 0; i < room.maxPlayers; i++) {
     const player = uniquePlayers[i];
@@ -515,38 +645,53 @@ function renderWaitingLobby(stage, room, isHost) {
         <div class="waiting-player-slot occupied ${player.connected ? '' : 'slot-disconnected'}">
           <div class="avatar-badge ${player.avatar || 'avatar1'}"></div>
           <span class="user-name">${escapeHtml(player.username)}</span>
-          ${player.isHost ? '<span class="badge badge-info" data-i18n="hostBadge">Host</span>' : ''}
-          ${!player.connected ? '<span class="badge badge-warning" style="font-size: 0.7rem; margin-inline-start: 4px;">قطع الاتصال</span>' : ''}
+          ${player.isHost ? `<span class="badge badge-info" data-i18n="hostBadge">${isAr ? 'مضيف' : 'Host'}</span>` : ''}
+          ${player.isBot && isHost ? `<button type="button" class="btn btn-xs btn-outline remove-bot-btn" data-bot-id="${player.id}" title="${isAr ? 'إزالة البوت' : 'Remove Bot'}" style="margin-inline-start: 4px; padding: 0.1rem 0.4rem;">✕</button>` : ''}
+          ${!player.connected ? `<span class="badge badge-warning" style="font-size: 0.7rem; margin-inline-start: 4px;">${isAr ? 'قطع الاتصال' : 'Disconnected'}</span>` : ''}
         </div>
       `);
     } else {
       slots.push(`
         <div class="waiting-player-slot">
           <span style="font-size: 1.6rem; opacity: 0.4;">👤</span>
-          <span class="text-muted" style="font-size: 0.85rem;">Empty Slot</span>
+          <span class="text-muted" style="font-size: 0.85rem;">${isAr ? 'مقعد فارغ' : 'Empty Slot'}</span>
         </div>
       `);
     }
   }
 
   const canStart = isHost && uniquePlayers.length >= room.minPlayers;
+  const canAddBot = isHost && room.gameType !== 'draw' && room.gameType !== 'spyfall' && uniquePlayers.length < room.maxPlayers;
 
   stage.innerHTML = `
     <div class="waiting-screen">
       <h2 data-i18n="waitingForPlayers">${i18n.t('waitingForPlayers')}</h2>
-      <p style="margin: 0.75rem 0;">Room Code: <strong style="color: var(--accent); font-size: 1.3rem; font-family: monospace; letter-spacing: 1px;">${room.code}</strong></p>
+      <p style="margin: 0.75rem 0;">${isAr ? 'رمز الغرفة:' : 'Room Code:'} <strong style="color: var(--accent); font-size: 1.3rem; font-family: monospace; letter-spacing: 1px;">${room.code}</strong></p>
 
       <div class="waiting-players-grid">
         ${slots.join('')}
       </div>
 
+      ${canAddBot ? `
+        <div style="display: flex; align-items: center; justify-content: center; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 1rem;">
+          <select id="bot-difficulty-select" class="form-control" aria-label="Bot Difficulty" style="width: auto; min-width: 120px; padding: 0.4rem 0.75rem;">
+            <option value="easy">${isAr ? '🤖 مستوى: سهل' : '🤖 Level: Easy'}</option>
+            <option value="medium" selected>${isAr ? '🤖 مستوى: متوسط' : '🤖 Level: Medium'}</option>
+            <option value="hard">${isAr ? '🤖 مستوى: صعب' : '🤖 Level: Hard'}</option>
+          </select>
+          <button type="button" id="add-bot-btn" class="btn btn-outline">
+            ➕ ${isAr ? 'إضافة بوت' : 'Add Bot'}
+          </button>
+        </div>
+      ` : ''}
+
       <div class="waiting-actions">
         ${isHost ? `
           <button id="start-game-btn" class="btn btn-lg btn-primary" ${!canStart ? 'disabled' : ''} style="${canStart ? 'box-shadow: 0 0 20px rgba(16, 185, 129, 0.6); background: #10b981;' : ''}">
-            🚀 ${i18n.t('startGameBtn')} (${uniquePlayers.length}/${room.minPlayers} ${uniquePlayers.length >= room.minPlayers ? 'جاهز!' : 'مطلوب'})
+            🚀 ${i18n.t('startGameBtn')} (${uniquePlayers.length}/${room.minPlayers} ${uniquePlayers.length >= room.minPlayers ? (isAr ? 'جاهز!' : 'Ready!') : (isAr ? 'مطلوب' : 'Needed')})
           </button>
         ` : `
-          <div class="turn-status-banner">🕒 في انتظار المضيف لبدء اللعبة... (${uniquePlayers.length}/${room.minPlayers})</div>
+          <div class="turn-status-banner">🕒 ${isAr ? 'في انتظار المضيف لبدء اللعبة...' : 'Waiting for host to start...'} (${uniquePlayers.length}/${room.minPlayers})</div>
         `}
       </div>
     </div>
@@ -559,6 +704,23 @@ function renderWaitingLobby(stage, room, isHost) {
       socket.startGame(room.id);
     });
   }
+
+  const addBotBtn = stage.querySelector('#add-bot-btn');
+  if (addBotBtn) {
+    addBotBtn.addEventListener('click', () => {
+      const difficulty = stage.querySelector('#bot-difficulty-select')?.value || 'medium';
+      sfx.click();
+      socket.emit(SOCKET_EVENTS.ADD_BOT, { roomId: room.id, difficulty });
+    });
+  }
+
+  stage.querySelectorAll('.remove-bot-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const botId = btn.getAttribute('data-bot-id');
+      sfx.click();
+      socket.emit(SOCKET_EVENTS.REMOVE_BOT, { roomId: room.id, botId });
+    });
+  });
 }
 
 function showRoundEndOverlay(room, game, isHost, myId) {
@@ -664,31 +826,70 @@ function showGameOverOverlay(room, game, isHost, myId) {
   const rematchNeeded = room.rematchNeeded || room.players?.length || 2;
   const hasVotedRematch = rematchVotes.includes(currentUserId);
 
-  // Scores & Awarded Match Points breakdown
+  // Scores & Awarded Match Points breakdown (sorted by finalRankings with real usernames!)
+  const isAr = i18n.getLanguage() === 'ar';
   let scoresHtml = '';
-  if (game?.scores && Object.keys(game.scores).length > 0) {
+  const hasRankings = Array.isArray(game?.finalRankings) && game.finalRankings.length > 0;
+  const hasScores = game?.scores && Object.keys(game.scores).length > 0;
+
+  if (hasRankings || hasScores) {
+    const entries = hasRankings
+      ? game.finalRankings.map(r => {
+          const playerObj = room.players?.find(p => p.id === r.id || p.username === r.username);
+          const gameScore = r.score !== undefined
+            ? r.score
+            : (game.scores?.[r.id] ?? game.scores?.[r.username] ?? 0);
+          return {
+            rank: r.rank,
+            id: r.id,
+            username: playerObj?.username || r.username || r.id,
+            isGuest: Boolean(playerObj?.isGuest),
+            isBot: Boolean(playerObj?.isBot),
+            score: gameScore
+          };
+        })
+      : Object.entries(game.scores).map(([key, score], idx) => {
+          const playerObj = room.players?.find(p => p.username === key || p.id === key);
+          return {
+            rank: idx + 1,
+            id: playerObj ? playerObj.id : key,
+            username: playerObj ? playerObj.username : key,
+            isGuest: Boolean(playerObj?.isGuest),
+            isBot: Boolean(playerObj?.isBot),
+            score
+          };
+        }).sort((a, b) => b.score - a.score);
+
+    const medals = { 1: '🥇', 2: '🥈', 3: '🥉' };
+    const hasBots = Boolean(room.players?.some(p => p.isBot));
+
     scoresHtml = `
       <div class="winner-scores-box">
-        <h4 class="winner-scores-title">النتائج ونقاط الترتيب</h4>
+        <h4 class="winner-scores-title">${isAr ? '🏆 الترتيب ونقاط اللعب والمكافأة' : '🏆 Final Standings & Points'}</h4>
         <div class="winner-scores-grid">
-          ${Object.entries(game.scores).map(([player, score]) => {
-            const playerObj = room.players?.find(p => p.username === player || p.id === player);
-            const pId = playerObj ? playerObj.id : player;
-            const pts = (game.awardedPoints && game.awardedPoints[pId] !== undefined) ? game.awardedPoints[pId] : null;
+          ${entries.map((item, idx) => {
+            const rankNum = item.rank || (idx + 1);
+            const medal = medals[rankNum] || `#${rankNum}`;
+            const pts = (game.awardedPoints && game.awardedPoints[item.id] !== undefined) ? game.awardedPoints[item.id] : null;
             let ptsBadge = '';
-            if (pts !== null) {
-              if (playerObj?.isGuest) {
-                ptsBadge = `<span style="font-size: 0.8rem; color: var(--text-muted); margin-inline-start: 6px;">(ضيف: 0 نقطة)</span>`;
+            if (item.isBot) {
+              ptsBadge = `<span style="font-size: 0.8rem; color: var(--text-muted); margin-inline-start: 6px;">(${isAr ? 'بوت' : 'Bot'})</span>`;
+            } else if (hasBots) {
+              ptsBadge = `<span style="font-size: 0.8rem; color: var(--text-muted); margin-inline-start: 6px;">(${isAr ? 'تدريب: 0 نقطة' : 'Practice: 0 pts'})</span>`;
+            } else if (pts !== null) {
+              if (item.isGuest) {
+                ptsBadge = `<span style="font-size: 0.8rem; color: var(--text-muted); margin-inline-start: 6px;">(${isAr ? 'ضيف: 0 نقطة' : 'Guest: 0 pts'})</span>`;
               } else if (pts > 0) {
-                ptsBadge = `<span style="font-size: 0.85rem; color: #10b981; font-weight: 800; margin-inline-start: 6px;">(+${pts} نقطة)</span>`;
+                ptsBadge = `<span style="font-size: 0.85rem; color: #10b981; font-weight: 800; margin-inline-start: 6px;">(+${pts} ${isAr ? 'نقطة متجر' : 'store pts'})</span>`;
               } else {
-                ptsBadge = `<span style="font-size: 0.8rem; color: var(--text-muted); margin-inline-start: 6px;">(0 نقطة)</span>`;
+                ptsBadge = `<span style="font-size: 0.8rem; color: var(--text-muted); margin-inline-start: 6px;">(0 ${isAr ? 'نقطة' : 'pts'})</span>`;
               }
             }
             return `
             <div class="winner-score-pill">
-              <span>${escapeHtml(player)}:</span>
-              <strong style="color: var(--accent); margin-inline-start: 6px;">${score}</strong>
+              <span style="margin-inline-end: 6px;">${medal}</span>
+              <span>${escapeHtml(item.username)}:</span>
+              <strong style="color: var(--accent); margin-inline-start: 6px;">${item.score} ${isAr ? 'نقطة لعب' : 'pts'}</strong>
               ${ptsBadge}
             </div>
             `;

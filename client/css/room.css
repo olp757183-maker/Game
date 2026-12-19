@@ -94,6 +94,7 @@
   grid-template-columns: 1fr 340px;
   flex: 1;
   height: calc(100vh - 65px);
+  max-height: calc(100vh - 65px);
   min-height: 0;
   overflow: hidden;
 }

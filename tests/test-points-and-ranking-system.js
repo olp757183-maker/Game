@@ -46,17 +46,17 @@ async function main() {
   // --- 1. UNO POINTS DISTRIBUTION ---
   console.log('--- 1. UNO Points Distribution by Player Count & Rank ---');
 
-  await runTest('UNO with 2 players: only 1st place gets 10 points, 2nd gets 0', () => {
+  await runTest('UNO with 2 players: 1st gets 10 points, 2nd gets 2', () => {
     const rankings = [
       { id: 'u1', username: 'Winner', rank: 1 },
       { id: 'u2', username: 'Second', rank: 2 }
     ];
     const pts = calculateMatchPoints('uno', rankings, 2, false);
     assert.strictEqual(pts.get('u1'), 10, '1st place must get 10 points');
-    assert.strictEqual(pts.get('u2'), 0, '2nd place must get 0 points when N=2');
+    assert.strictEqual(pts.get('u2'), 2, '2nd place must get 2 points when N=2');
   });
 
-  await runTest('UNO with 3 players: only 1st place gets 10 points, 2nd & 3rd get 0', () => {
+  await runTest('UNO with 3 players: 1st gets 10 points, 2nd & 3rd get 2 each', () => {
     const rankings = [
       { id: 'u1', username: 'Winner', rank: 1 },
       { id: 'u2', username: 'Second', rank: 2 },
@@ -64,8 +64,8 @@ async function main() {
     ];
     const pts = calculateMatchPoints('uno', rankings, 3, false);
     assert.strictEqual(pts.get('u1'), 10, '1st place must get 10 points');
-    assert.strictEqual(pts.get('u2'), 0, '2nd place must get 0 points when N=3');
-    assert.strictEqual(pts.get('u3'), 0, '3rd place must get 0 points when N=3');
+    assert.strictEqual(pts.get('u2'), 2, '2nd place must get 2 points when N=3');
+    assert.strictEqual(pts.get('u3'), 2, '3rd place must get 2 points when N=3');
   });
 
   await runTest('UNO with 4 players: 1st=10, 2nd=7, 3rd=4, 4th=1', () => {
@@ -124,17 +124,17 @@ async function main() {
   // --- 3. DOMINO POINTS DISTRIBUTION ---
   console.log('\n--- 3. Domino Points Distribution ---');
 
-  await runTest('Domino with 2 players: only 1st place gets 12 points, 2nd gets 0', () => {
+  await runTest('Domino with 2 players: 1st gets 12 points, 2nd gets 4', () => {
     const rankings = [
       { id: 'd1', username: 'Winner', rank: 1 },
       { id: 'd2', username: 'Second', rank: 2 }
     ];
     const pts = calculateMatchPoints('domino', rankings, 2, false);
     assert.strictEqual(pts.get('d1'), 12, '1st place gets 12 points');
-    assert.strictEqual(pts.get('d2'), 0, '2nd place gets 0 points when N=2');
+    assert.strictEqual(pts.get('d2'), 4, '2nd place gets 4 points when N=2');
   });
 
-  await runTest('Domino with 3 players: only 1st place gets 12 points, 2nd & 3rd get 0', () => {
+  await runTest('Domino with 3 players: 1st gets 12 points, 2nd gets 4, 3rd gets 0', () => {
     const rankings = [
       { id: 'd1', username: 'Winner', rank: 1 },
       { id: 'd2', username: 'Second', rank: 2 },
@@ -142,7 +142,7 @@ async function main() {
     ];
     const pts = calculateMatchPoints('domino', rankings, 3, false);
     assert.strictEqual(pts.get('d1'), 12, '1st place gets 12 points');
-    assert.strictEqual(pts.get('d2'), 0, '2nd place gets 0 points when N=3');
+    assert.strictEqual(pts.get('d2'), 4, '2nd place gets 4 points when N=3');
     assert.strictEqual(pts.get('d3'), 0, '3rd place gets 0 points when N=3');
   });
 

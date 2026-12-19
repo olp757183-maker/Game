@@ -8,9 +8,11 @@ import { GAME_TYPES } from './constants.js';
 export const UNO_DEFAULT_RULES = {
   startingCards: 7,
   stacking: true,             // Stack +2 on +2, +4 on +4
+  brutalStacking: false,      // Stack +4 on +2 and +2 on +4
   jumpIn: false,              // Jump in if identical card held
   sevenZero: false,           // 7 = swap hands, 0 = pass hand along
   drawUntilPlayable: false,   // Keep drawing until a valid card is drawn
+  multiCardDrop: false,       // Drop multiple cards with same number in one turn
   progressive: true,          // Draw cards compound across players
   singleRound: true,          // Match ends on empty hand unless multiRound configured
   targetScore: 500,           // Points to trigger match win in multi-round mode
@@ -32,10 +34,30 @@ export const DOMINO_DEFAULT_RULES = {
   turnTimer: 45               // Seconds per turn
 };
 
+export const DRAW_DEFAULT_RULES = {
+  rounds: 3,                  // Total full rounds (every player draws once per round)
+  drawTime: 80,               // Drawing timer in seconds (60 or 80)
+  chooseTime: 15              // Word choosing timer in seconds (10-15)
+};
+
+export const BATTLESHIP_DEFAULT_RULES = {
+  extraTurnOnHit: false,      // Optional: shooter fires again after a Hit
+  turnTimer: 45               // Seconds per turn (0 = off)
+};
+
+export const SPYFALL_DEFAULT_RULES = {
+  category: 'places',         // 'places' | 'food' | 'animals' | 'jobs' | 'games' | 'random'
+  roundTime: 360,             // Questioning duration in seconds (180..600, default 6 min)
+  rounds: 1                   // Number of rounds per match (1..5)
+};
+
 export const DEFAULT_RULES_BY_GAME = {
   [GAME_TYPES.UNO]: UNO_DEFAULT_RULES,
   [GAME_TYPES.CHESS]: CHESS_DEFAULT_RULES,
-  [GAME_TYPES.DOMINO]: DOMINO_DEFAULT_RULES
+  [GAME_TYPES.DOMINO]: DOMINO_DEFAULT_RULES,
+  [GAME_TYPES.DRAW]: DRAW_DEFAULT_RULES,
+  [GAME_TYPES.BATTLESHIP]: BATTLESHIP_DEFAULT_RULES,
+  [GAME_TYPES.SPYFALL]: SPYFALL_DEFAULT_RULES
 };
 
 /**
@@ -63,9 +85,11 @@ export function getEffectiveRules(gameType, customRules = {}) {
         effective.startingCards = Math.floor(customRules.startingCards);
       }
       if (typeof customRules.stacking === 'boolean') effective.stacking = customRules.stacking;
+      if (typeof customRules.brutalStacking === 'boolean') effective.brutalStacking = customRules.brutalStacking;
       if (typeof customRules.jumpIn === 'boolean') effective.jumpIn = customRules.jumpIn;
       if (typeof customRules.sevenZero === 'boolean') effective.sevenZero = customRules.sevenZero;
       if (typeof customRules.drawUntilPlayable === 'boolean') effective.drawUntilPlayable = customRules.drawUntilPlayable;
+      if (typeof customRules.multiCardDrop === 'boolean') effective.multiCardDrop = customRules.multiCardDrop;
       if (typeof customRules.progressive === 'boolean') effective.progressive = customRules.progressive;
       if (typeof customRules.singleRound === 'boolean') effective.singleRound = customRules.singleRound;
       if (typeof customRules.targetScore === 'number' && customRules.targetScore >= 1 && customRules.targetScore <= 2000) {
@@ -100,6 +124,39 @@ export function getEffectiveRules(gameType, customRules = {}) {
       }
       if (typeof customRules.turnTimer === 'number') {
         effective.turnTimer = customRules.turnTimer;
+      }
+      break;
+
+    case GAME_TYPES.DRAW:
+      if (typeof customRules.rounds === 'number' && customRules.rounds >= 1 && customRules.rounds <= 10) {
+        effective.rounds = Math.floor(customRules.rounds);
+      }
+      if (typeof customRules.drawTime === 'number' && customRules.drawTime >= 30 && customRules.drawTime <= 180) {
+        effective.drawTime = Math.floor(customRules.drawTime);
+      }
+      if (typeof customRules.chooseTime === 'number' && customRules.chooseTime >= 10 && customRules.chooseTime <= 30) {
+        effective.chooseTime = Math.floor(customRules.chooseTime);
+      }
+      break;
+
+    case GAME_TYPES.BATTLESHIP:
+      if (typeof customRules.extraTurnOnHit === 'boolean') {
+        effective.extraTurnOnHit = customRules.extraTurnOnHit;
+      }
+      if (typeof customRules.turnTimer === 'number') {
+        effective.turnTimer = customRules.turnTimer;
+      }
+      break;
+
+    case GAME_TYPES.SPYFALL:
+      if (typeof customRules.category === 'string' && ['places', 'food', 'animals', 'jobs', 'games', 'random'].includes(customRules.category)) {
+        effective.category = customRules.category;
+      }
+      if (typeof customRules.roundTime === 'number' && customRules.roundTime >= 120 && customRules.roundTime <= 600) {
+        effective.roundTime = Math.floor(customRules.roundTime);
+      }
+      if (typeof customRules.rounds === 'number' && customRules.rounds >= 1 && customRules.rounds <= 10) {
+        effective.rounds = Math.floor(customRules.rounds);
       }
       break;
   }

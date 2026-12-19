@@ -8,6 +8,7 @@ import skinAssets from './skin-assets.js';
 import { escapeHtml, showToast } from './utils.js';
 import api from './api.js';
 import ui from './ui.js';
+import i18n from './language.js';
 
 // State
 let currentUser = null;
@@ -74,6 +75,7 @@ async function checkAuth() {
   try {
     const res = await api.request('/me');
     currentUser = res.user;
+    if (currentUser) api.setUser(currentUser);
 
     const isAdmin = currentUser && (currentUser.role === 'super_admin' || currentUser.role === 'sub_admin');
     if (!isAdmin) {
@@ -82,8 +84,8 @@ async function checkAuth() {
       return false;
     }
 
-    // Set up authoritative header & responsive drawer navigation
-    ui.setupGlobalNav();
+    // Set up authoritative header & responsive drawer navigation (once, without redundant /me call)
+    ui.setupGlobalNav({ skipProfileRefresh: true });
 
     return true;
   } catch (err) {
@@ -290,15 +292,18 @@ function renderCategoryTabs() {
   const spec = GAME_ASSETS_SPEC[currentGame];
   if (!spec) return;
 
+  const isAr = i18n.getLanguage() === 'ar';
   // Update Game hint
-  gameItemsHint.textContent = `${spec.items.length} عنصراً مدعوماً بالكامل`;
+  gameItemsHint.textContent = isAr
+    ? `${spec.items.length} عنصراً مدعوماً بالكامل`
+    : `${spec.items.length} fully supported items`;
 
   categoryTabsContainer.innerHTML = '';
 
   // "All" tab
   const allBtn = document.createElement('button');
   allBtn.className = `cat-tab-btn ${filterCategory === 'all' ? 'active' : ''}`;
-  allBtn.textContent = 'الكل (All)';
+  allBtn.textContent = isAr ? `الكل (${spec.items.length})` : `All (${spec.items.length})`;
   allBtn.addEventListener('click', () => {
     filterCategory = 'all';
     renderCategoryTabs();
@@ -306,11 +311,11 @@ function renderCategoryTabs() {
   });
   categoryTabsContainer.appendChild(allBtn);
 
-  // Game categories
+  // Game categories (clean single-language label without duplicate counts/parentheses)
   for (const cat of spec.categories) {
     const btn = document.createElement('button');
     btn.className = `cat-tab-btn ${filterCategory === cat.key ? 'active' : ''}`;
-    btn.textContent = `${cat.nameAr} (${cat.nameEn})`;
+    btn.textContent = isAr ? cat.nameAr : cat.nameEn;
     btn.addEventListener('click', () => {
       filterCategory = cat.key;
       renderCategoryTabs();
@@ -697,11 +702,23 @@ filterMissingBtn.addEventListener('click', () => {
 
 // Initial Load
 (async () => {
-  if (ui && typeof ui.setupGlobalNav === 'function') {
-    ui.setupGlobalNav();
-  }
   const authed = await checkAuth();
   if (!authed) return;
+
+  window.addEventListener('languageChanged', () => {
+    renderCategoryTabs();
+    renderAssetsGrid();
+    if (assetSearchInput) {
+      assetSearchInput.placeholder = i18n.getLanguage() === 'ar'
+        ? '🔍 ابحث عن ورقة أو قطعة...'
+        : '🔍 Search card or piece...';
+    }
+  });
+  if (assetSearchInput) {
+    assetSearchInput.placeholder = i18n.getLanguage() === 'ar'
+      ? '🔍 ابحث عن ورقة أو قطعة...'
+      : '🔍 Search card or piece...';
+  }
 
   // Check URL params (e.g. ?id=xxx or ?game=uno)
   const params = new URLSearchParams(window.location.search);

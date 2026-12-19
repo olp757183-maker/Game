@@ -6,7 +6,10 @@
 export const GAME_TYPES = {
   UNO: 'uno',
   CHESS: 'chess',
-  DOMINO: 'domino'
+  DOMINO: 'domino',
+  DRAW: 'draw',
+  BATTLESHIP: 'battleship',
+  SPYFALL: 'spyfall'
 };
 
 export const GAME_INFO = {
@@ -39,6 +42,36 @@ export const GAME_INFO = {
     defaultPlayers: 2,
     descriptionEn: 'Classic double-six domino matching game with drawing, blocking, and rounds.',
     descriptionAr: 'لعبة الدومينو الكلاسيكية المزدوجة الستة مع سحب الأحجار والتسكير وحساب النقاط.'
+  },
+  [GAME_TYPES.DRAW]: {
+    id: 'draw',
+    nameEn: 'Draw & Guess',
+    nameAr: 'رسم وتخمين',
+    minPlayers: 2,
+    maxPlayers: 10,
+    defaultPlayers: 6,
+    descriptionEn: 'Fast-paced drawing and guessing party game with 250+ words, live canvas, and podium rankings.',
+    descriptionAr: 'لعبة الرسم والتخمين الجماعية الممتعة مع أكثر من 250 كلمة، لوحة رسم مباشرة، وترتيب الفائزين.'
+  },
+  [GAME_TYPES.BATTLESHIP]: {
+    id: 'battleship',
+    nameEn: 'Battleship 3D',
+    nameAr: 'معركة السفن 3D',
+    minPlayers: 2,
+    maxPlayers: 2,
+    defaultPlayers: 2,
+    descriptionEn: 'Classic 1v1 naval strategy on a 3D 10x10 ocean grid — place your fleet and sink your opponent!',
+    descriptionAr: 'لعبة استراتيجية بحرية ثلاثية الأبعاد (1 ضد 1) على شبكة 10×10 — وزّع أسطولك وأغرق سفن الخصم!'
+  },
+  [GAME_TYPES.SPYFALL]: {
+    id: 'spyfall',
+    nameEn: 'Spyfall (Out of the Loop)',
+    nameAr: 'الجاسوس / برا السالفة',
+    minPlayers: 3,
+    maxPlayers: 12,
+    defaultPlayers: 6,
+    descriptionEn: 'Social deduction party game — ask clever questions to uncover the Spy before they guess the secret topic!',
+    descriptionAr: 'لعبة الذكاء والخداع الجماعية — اطرح أسئلة ذكية لكشف الجاسوس قبل أن يعرف الكلمة السرية!'
   }
 };
 
@@ -78,6 +111,12 @@ export const SOCKET_EVENTS = {
   NEXT_ROUND: 'game:next_round',
   RECONNECT: 'user:reconnect',
   SYNC_STATE: 'game:sync_state',
+  ROOM_EMOTE: 'room:emote',
+  ADD_BOT: 'room:add_bot',
+  REMOVE_BOT: 'room:remove_bot',
+  DRAW_STROKE: 'draw:stroke',
+  DRAW_CLEAR: 'draw:clear',
+  DRAW_UNDO: 'draw:undo',
 
   // Server -> Client
   ROOM_JOINED: 'room:joined',
@@ -91,6 +130,8 @@ export const SOCKET_EVENTS = {
   GAME_STATE: 'game:state',
   REMATCH_UPDATE: 'game:rematch_update',
   CHAT_BROADCAST: 'chat:broadcast',
+  EMOTE_BROADCAST: 'room:emote-broadcast',
+  FRIEND_INVITE: 'friend:invite',
   ERROR: 'room:error',
   ERROR_MESSAGE: 'error:message',
   GAME_ERROR: 'game:error',

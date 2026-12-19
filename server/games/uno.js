@@ -271,7 +271,14 @@ export class UnoGame {
 
     // If there is an active stacking draw penalty
     if (this.pendingDraw > 0) {
-      if (this.rules.stacking) {
+      if (this.rules.brutalStacking) {
+        if (
+          (top.value === UNO_VALUES.DRAW_TWO || top.value === UNO_VALUES.WILD_DRAW_FOUR) &&
+          (card.value === UNO_VALUES.DRAW_TWO || card.value === UNO_VALUES.WILD_DRAW_FOUR)
+        ) {
+          return true;
+        }
+      } else if (this.rules.stacking) {
         if (top.value === UNO_VALUES.DRAW_TWO && card.value === UNO_VALUES.DRAW_TWO) return true;
         if (top.value === UNO_VALUES.WILD_DRAW_FOUR && card.value === UNO_VALUES.WILD_DRAW_FOUR) return true;
       }
@@ -310,7 +317,11 @@ export class UnoGame {
     let res;
     switch (action.type) {
       case 'PLAY_CARD':
-        res = this.executePlay(playerId, action.cardId, action.chosenColor, action.callUno);
+        res = this.executePlay(playerId, action.cardId, action.chosenColor, action.callUno, action.swapTargetId);
+        break;
+
+      case 'PLAY_CARDS':
+        res = this.executeMultiPlay(playerId, action.cardIds, action.callUno, action.swapTargetId);
         break;
 
       case 'DRAW_CARD':
@@ -337,7 +348,7 @@ export class UnoGame {
     return res;
   }
 
-  executePlay(playerId, cardId, chosenColor, callUno = false) {
+  executePlay(playerId, cardId, chosenColor, callUno = false, swapTargetId = null) {
     const current = this.getCurrentPlayer();
     const isCurrentTurn = (current.id === playerId);
 
@@ -402,11 +413,90 @@ export class UnoGame {
     }
 
     // Apply Card Effects
-    this.applyCardEffects(card);
+    this.applyCardEffects(card, { playerId, swapTargetId });
     return { success: true, event: 'CARD_PLAYED', card };
   }
 
-  applyCardEffects(card) {
+  executeMultiPlay(playerId, cardIds, callUno = false, swapTargetId = null) {
+    if (!this.rules.multiCardDrop) {
+      throw new GameActionError(ERROR_CODES.INVALID_MOVE, 'قانون الرمية الجماعية غير مفعل في هذه الغرفة', 'Multi-Card Drop rule is disabled');
+    }
+
+    if (!Array.isArray(cardIds) || cardIds.length < 2) {
+      throw new GameActionError(ERROR_CODES.INVALID_MOVE, 'اختر ورقتين على الأقل بنفس الرقم للرمية الجماعية', 'Select at least 2 cards of the same number');
+    }
+
+    const uniqueIds = [...new Set(cardIds)];
+    if (uniqueIds.length !== cardIds.length) {
+      throw new GameActionError(ERROR_CODES.INVALID_MOVE, 'لا يمكن تكرار نفس البطاقة في الرمية الجماعية', 'Duplicate card IDs in multi-card drop');
+    }
+
+    const current = this.getCurrentPlayer();
+    const isCurrentTurn = (current.id === playerId);
+
+    const player = this.players.find(p => p.id === playerId);
+    if (!player) throw new GameActionError(ERROR_CODES.PLAYER_NOT_IN_GAME, 'اللاعب غير متواجد في المباراة', 'Player not found');
+
+    const cards = uniqueIds.map(id => {
+      const c = player.hand.find(h => h.id === id);
+      if (!c) throw new GameActionError(ERROR_CODES.CARD_NOT_IN_HAND, 'إحدى البطاقات غير موجودة بيدك', 'Card not in hand');
+      return c;
+    });
+
+    const numberValues = [
+      UNO_VALUES.ZERO, UNO_VALUES.ONE, UNO_VALUES.TWO, UNO_VALUES.THREE, UNO_VALUES.FOUR,
+      UNO_VALUES.FIVE, UNO_VALUES.SIX, UNO_VALUES.SEVEN, UNO_VALUES.EIGHT, UNO_VALUES.NINE
+    ];
+
+    const sharedValue = cards[0].value;
+    if (!numberValues.includes(sharedValue) || !cards.every(c => c.value === sharedValue)) {
+      throw new GameActionError(ERROR_CODES.INVALID_MOVE, 'الرمية الجماعية تتطلب أوراق أرقام متطابقة فقط', 'Multi-Card Drop requires matching number cards only');
+    }
+
+    const firstCard = cards[0];
+    if (!isCurrentTurn) {
+      if (this.rules.jumpIn) {
+        const top = this.getTopDiscard();
+        if (firstCard.color === top.color && firstCard.value === top.value) {
+          this.currentTurnIndex = this.players.findIndex(p => p.id === playerId);
+        } else {
+          throw new GameActionError(ERROR_CODES.NOT_YOUR_TURN, 'ليس دورك الآن (ليست هذه حركتك)', 'Not your turn');
+        }
+      } else {
+        throw new GameActionError(ERROR_CODES.NOT_YOUR_TURN, 'ليس دورك الآن (ليست هذه حركتك)', 'Not your turn');
+      }
+    }
+
+    if (!this.isPlayable(firstCard)) {
+      throw new GameActionError(ERROR_CODES.INVALID_MOVE, 'الورقة الأولى غير صالحة للعب على الطاولة الحالية', 'First card is not playable');
+    }
+
+    // Remove all cards from hand and place them on discard pile in order (last card sets active color)
+    for (const card of cards) {
+      const idx = player.hand.findIndex(h => h.id === card.id);
+      if (idx !== -1) player.hand.splice(idx, 1);
+      this.discardPile.push(card);
+    }
+
+    const topCard = cards[cards.length - 1];
+    this.currentColor = topCard.color;
+
+    if (callUno && player.hand.length === 1) {
+      player.hasCalledUno = true;
+    } else if (player.hand.length !== 1) {
+      player.hasCalledUno = false;
+    }
+
+    if (player.hand.length === 0) {
+      this.handleRoundWon(player);
+      return { success: true, event: 'ROUND_WON', winner: player.username, cards };
+    }
+
+    this.applyCardEffects(topCard, { playerId, swapTargetId });
+    return { success: true, event: 'CARDS_PLAYED', cards };
+  }
+
+  applyCardEffects(card, { playerId = null, swapTargetId = null } = {}) {
     const playerCount = this.players.length;
 
     switch (card.value) {
@@ -431,7 +521,7 @@ export class UnoGame {
 
       case UNO_VALUES.DRAW_TWO:
         this.pendingDraw += 2;
-        if (!this.rules.stacking) {
+        if (!this.rules.stacking && !this.rules.brutalStacking) {
           this.applyDrawPenaltyAndAdvance();
         } else {
           this.advanceTurn(1);
@@ -440,7 +530,7 @@ export class UnoGame {
 
       case UNO_VALUES.WILD_DRAW_FOUR:
         this.pendingDraw += 4;
-        if (!this.rules.stacking) {
+        if (!this.rules.stacking && !this.rules.brutalStacking) {
           this.applyDrawPenaltyAndAdvance();
         } else {
           this.advanceTurn(1);
@@ -448,8 +538,8 @@ export class UnoGame {
         break;
 
       case UNO_VALUES.SEVEN:
-        if (this.rules.sevenZero) {
-          // House rule: 7 allows swapping hands (future extension)
+        if (this.rules.sevenZero && this.players.length >= 2) {
+          this.swapHands(playerId, swapTargetId);
         }
         this.advanceTurn(1);
         break;
@@ -466,6 +556,32 @@ export class UnoGame {
         this.advanceTurn(1);
         break;
     }
+  }
+
+  swapHands(playerId, swapTargetId = null) {
+    const actorIdx = playerId
+      ? this.players.findIndex(p => p.id === playerId)
+      : this.currentTurnIndex;
+    if (actorIdx === -1) return;
+
+    let targetIdx = -1;
+    if (swapTargetId) {
+      targetIdx = this.players.findIndex(p => p.id === swapTargetId && p.id !== this.players[actorIdx].id);
+    }
+    if (targetIdx === -1) {
+      const total = this.players.length;
+      targetIdx = (actorIdx + this.direction + total) % total;
+    }
+    if (targetIdx === -1 || targetIdx === actorIdx) return;
+
+    const actor = this.players[actorIdx];
+    const target = this.players[targetIdx];
+    const tempHand = actor.hand;
+    actor.hand = target.hand;
+    target.hand = tempHand;
+
+    actor.hasCalledUno = actor.hand.length === 1 ? actor.hasCalledUno : false;
+    target.hasCalledUno = target.hand.length === 1 ? target.hasCalledUno : false;
   }
 
   rotateHands() {

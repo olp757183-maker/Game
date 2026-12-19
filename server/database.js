@@ -170,6 +170,47 @@ db.exec(`
     details_json TEXT,
     created_at INTEGER NOT NULL
   );
+
+  CREATE TABLE IF NOT EXISTS emotes (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    emoji TEXT NOT NULL,
+    sound_type TEXT NOT NULL DEFAULT 'pop',
+    price INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'published',
+    created_by TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS user_emotes (
+    user_id TEXT NOT NULL,
+    emote_id TEXT NOT NULL,
+    acquired_at INTEGER NOT NULL,
+    price_paid INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (user_id, emote_id),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (emote_id) REFERENCES emotes(id) ON DELETE CASCADE
+  );
+
+  CREATE TABLE IF NOT EXISTS friend_requests (
+    id TEXT PRIMARY KEY,
+    from_user_id TEXT NOT NULL,
+    to_user_id TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    created_at INTEGER NOT NULL,
+    UNIQUE(from_user_id, to_user_id),
+    FOREIGN KEY (from_user_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (to_user_id) REFERENCES users(id) ON DELETE CASCADE
+  );
+
+  CREATE TABLE IF NOT EXISTS friendships (
+    user_id TEXT NOT NULL,
+    friend_id TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, friend_id),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (friend_id) REFERENCES users(id) ON DELETE CASCADE
+  );
 `);
 
 // Safe migration for existing databases
@@ -431,7 +472,7 @@ export const database = {
     const params = [];
 
     if (search) {
-      sql += ' AND (LOWER(username) LIKE LOWER(?) OR LOWER(COALESCE(email, "")) LIKE LOWER(?) OR id = ?)';
+      sql += " AND (LOWER(username) LIKE LOWER(?) OR LOWER(COALESCE(email, '')) LIKE LOWER(?) OR id = ?)";
       params.push(`%${search}%`, `%${search}%`, search);
     }
     if (role) {
@@ -449,6 +490,27 @@ export const database = {
     const stmt = db.prepare(sql);
     const rows = stmt.all(...params);
     return rows.map(formatUser);
+  },
+
+  countUsers({ search = '', role = '', isBanned = null } = {}) {
+    let sql = 'SELECT COUNT(*) as count FROM users WHERE is_guest = 0';
+    const params = [];
+
+    if (search) {
+      sql += " AND (LOWER(username) LIKE LOWER(?) OR LOWER(COALESCE(email, '')) LIKE LOWER(?) OR id = ?)";
+      params.push(`%${search}%`, `%${search}%`, search);
+    }
+    if (role) {
+      sql += ' AND role = ?';
+      params.push(role);
+    }
+    if (isBanned !== null) {
+      sql += ' AND is_banned = ?';
+      params.push(isBanned ? 1 : 0);
+    }
+
+    const row = db.prepare(sql).get(...params);
+    return row ? row.count : 0;
   },
 
   updateUserRole(userId, role) {
@@ -481,6 +543,9 @@ export const database = {
   deleteUser(userId) {
     db.prepare('DELETE FROM admin_permissions WHERE user_id = ?').run(userId);
     db.prepare('DELETE FROM user_skins WHERE user_id = ?').run(userId);
+    db.prepare('DELETE FROM user_emotes WHERE user_id = ?').run(userId);
+    db.prepare('DELETE FROM friend_requests WHERE from_user_id = ? OR to_user_id = ?').run(userId, userId);
+    db.prepare('DELETE FROM friendships WHERE user_id = ? OR friend_id = ?').run(userId, userId);
     db.prepare('DELETE FROM point_transactions WHERE user_id = ?').run(userId);
     db.prepare('DELETE FROM user_stats WHERE user_id = ?').run(userId);
     db.prepare('DELETE FROM match_points WHERE user_id = ?').run(userId);
@@ -873,6 +938,222 @@ export const database = {
         this.createSkin(skin);
       }
     }
+    this.seedDefaultEmotes();
+  },
+
+  // ==========================================
+  // Quick Emotes & Sound Packs System
+  // ==========================================
+  createEmote({ id, name, emoji, soundType = 'pop', price = 0, status = 'published', createdBy = 'system' }) {
+    const now = Date.now();
+    const emoteId = id || `emote_${now}_${Math.random().toString(36).slice(2, 7)}`;
+    db.prepare(`
+      INSERT INTO emotes (id, name, emoji, sound_type, price, status, created_by, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(emoteId, name, emoji, soundType, Math.max(0, parseInt(price, 10) || 0), status, createdBy, now);
+    return this.getEmoteById(emoteId);
+  },
+
+  getEmoteById(id) {
+    const r = db.prepare('SELECT * FROM emotes WHERE id = ?').get(id);
+    if (!r) return null;
+    return {
+      id: r.id,
+      name: r.name,
+      emoji: r.emoji,
+      soundType: r.sound_type,
+      price: r.price,
+      status: r.status,
+      createdBy: r.created_by,
+      createdAt: r.created_at
+    };
+  },
+
+  getAllEmotes({ status = null } = {}) {
+    let sql = 'SELECT * FROM emotes WHERE 1=1';
+    const params = [];
+    if (status) {
+      sql += ' AND status = ?';
+      params.push(status);
+    }
+    sql += ' ORDER BY price ASC, created_at DESC';
+    return db.prepare(sql).all(...params).map(r => ({
+      id: r.id,
+      name: r.name,
+      emoji: r.emoji,
+      soundType: r.sound_type,
+      price: r.price,
+      status: r.status,
+      createdBy: r.created_by,
+      createdAt: r.created_at
+    }));
+  },
+
+  updateEmote(id, { name, emoji, soundType, price, status } = {}) {
+    const updates = [];
+    const values = [];
+    if (name !== undefined) { updates.push('name = ?'); values.push(name); }
+    if (emoji !== undefined) { updates.push('emoji = ?'); values.push(emoji); }
+    if (soundType !== undefined) { updates.push('sound_type = ?'); values.push(soundType); }
+    if (price !== undefined) { updates.push('price = ?'); values.push(Math.max(0, parseInt(price, 10) || 0)); }
+    if (status !== undefined) { updates.push('status = ?'); values.push(status); }
+    if (updates.length === 0) return this.getEmoteById(id);
+    values.push(id);
+    db.prepare(`UPDATE emotes SET ${updates.join(', ')} WHERE id = ?`).run(...values);
+    return this.getEmoteById(id);
+  },
+
+  deleteEmote(id) {
+    db.prepare('DELETE FROM user_emotes WHERE emote_id = ?').run(id);
+    db.prepare('DELETE FROM emotes WHERE id = ?').run(id);
+  },
+
+  getUserOwnedEmoteIds(userId) {
+    if (!userId) return [];
+    return db.prepare('SELECT emote_id FROM user_emotes WHERE user_id = ?').all(userId).map(r => r.emote_id);
+  },
+
+  purchaseEmote(userId, emoteId) {
+    const user = this.findUserById(userId);
+    if (!user) throw new Error('المستخدم غير موجود');
+    if (user.isGuest) throw new Error('يجب تسجيل حساب لشراء التفاعلات من المتجر');
+
+    const emote = this.getEmoteById(emoteId);
+    if (!emote || emote.status !== 'published') throw new Error('التفاعل غير متوفر في المتجر');
+
+    const already = db.prepare('SELECT 1 FROM user_emotes WHERE user_id = ? AND emote_id = ?').get(userId, emoteId);
+    if (already) throw new Error('أنت تمتلك هذا التفاعل بالفعل');
+
+    const balance = this.getUserTotalScore(userId);
+    if (emote.price > 0 && balance < emote.price) {
+      throw new Error(`رصيد نقاطك غير كافٍ (المطلوب: ${emote.price}، رصيدك: ${balance})`);
+    }
+
+    const now = Date.now();
+    db.exec('BEGIN IMMEDIATE;');
+    try {
+      let newBalance = balance;
+      if (emote.price > 0) {
+        let needed = emote.price;
+        const statsRows = db.prepare('SELECT game, score FROM user_stats WHERE user_id = ? AND score > 0 ORDER BY score DESC').all(userId);
+        for (const row of statsRows) {
+          if (needed <= 0) break;
+          const deduct = Math.min(row.score, needed);
+          db.prepare('UPDATE user_stats SET score = score - ? WHERE user_id = ? AND game = ?').run(deduct, userId, row.game);
+          needed -= deduct;
+        }
+        newBalance = this.getUserTotalScore(userId);
+        const txId = `tx_emote_${now}_${Math.random().toString(36).slice(2, 8)}`;
+        db.prepare(`
+          INSERT INTO point_transactions (id, user_id, type, amount, balance_after, reason, reference_id, created_at)
+          VALUES (?, ?, 'debit', ?, ?, ?, ?, ?)
+        `).run(txId, userId, -emote.price, newBalance, `شراء تفاعل: ${emote.name}`, emoteId, now);
+      }
+      db.prepare(`
+        INSERT INTO user_emotes (user_id, emote_id, acquired_at, price_paid)
+        VALUES (?, ?, ?, ?)
+      `).run(userId, emoteId, now, emote.price);
+      db.exec('COMMIT;');
+      return { emote, newBalance };
+    } catch (err) {
+      db.exec('ROLLBACK;');
+      throw err;
+    }
+  },
+
+  seedDefaultEmotes() {
+    const defaults = [
+      { id: 'emote_clap', name: 'تصفيق (Clap)', emoji: '👏', soundType: 'clap', price: 0, status: 'published' },
+      { id: 'emote_laugh', name: 'ضحك (Haha)', emoji: '😂', soundType: 'laugh', price: 5, status: 'published' },
+      { id: 'emote_fire', name: 'نار وحماس (Fire)', emoji: '🔥', soundType: 'fire', price: 10, status: 'published' },
+      { id: 'emote_shock', name: 'صدمة (Whoa)', emoji: '😱', soundType: 'shock', price: 10, status: 'published' }
+    ];
+    for (const e of defaults) {
+      if (!this.getEmoteById(e.id)) {
+        this.createEmote({ ...e, createdBy: 'system' });
+      }
+    }
+  },
+
+  // ==========================================
+  // Friends & Direct Invites System
+  // ==========================================
+  areFriends(userId, otherId) {
+    const row = db.prepare('SELECT 1 FROM friendships WHERE user_id = ? AND friend_id = ?').get(userId, otherId);
+    return Boolean(row);
+  },
+
+  sendFriendRequest(fromUserId, toUserId) {
+    if (fromUserId === toUserId) throw new Error('لا يمكنك إضافة نفسك كصديق');
+    if (this.areFriends(fromUserId, toUserId)) throw new Error('أنتما أصدقاء بالفعل');
+
+    const reverse = db.prepare("SELECT id FROM friend_requests WHERE from_user_id = ? AND to_user_id = ? AND status = 'pending'").get(toUserId, fromUserId);
+    if (reverse) {
+      return this.respondFriendRequest(reverse.id, fromUserId, true);
+    }
+
+    const existing = db.prepare("SELECT id FROM friend_requests WHERE from_user_id = ? AND to_user_id = ? AND status = 'pending'").get(fromUserId, toUserId);
+    if (existing) throw new Error('تم إرسال طلب الصداقة مسبقاً');
+
+    const id = `fr_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    db.prepare(`
+      INSERT OR REPLACE INTO friend_requests (id, from_user_id, to_user_id, status, created_at)
+      VALUES (?, ?, ?, 'pending', ?)
+    `).run(id, fromUserId, toUserId, Date.now());
+    return { id, status: 'pending' };
+  },
+
+  getPendingFriendRequests(userId) {
+    return db.prepare(`
+      SELECT fr.id, fr.from_user_id, fr.created_at, u.username, u.avatar
+      FROM friend_requests fr
+      JOIN users u ON u.id = fr.from_user_id
+      WHERE fr.to_user_id = ? AND fr.status = 'pending'
+      ORDER BY fr.created_at DESC
+    `).all(userId).map(r => ({
+      id: r.id,
+      fromUserId: r.from_user_id,
+      username: r.username,
+      avatar: r.avatar,
+      createdAt: r.created_at
+    }));
+  },
+
+  respondFriendRequest(requestId, currentUserId, accept) {
+    const req = db.prepare("SELECT * FROM friend_requests WHERE id = ? AND status = 'pending'").get(requestId);
+    if (!req || req.to_user_id !== currentUserId) {
+      throw new Error('طلب الصداقة غير موجود');
+    }
+    if (accept) {
+      const now = Date.now();
+      db.prepare("UPDATE friend_requests SET status = 'accepted' WHERE id = ?").run(requestId);
+      db.prepare('INSERT OR IGNORE INTO friendships (user_id, friend_id, created_at) VALUES (?, ?, ?)').run(req.from_user_id, req.to_user_id, now);
+      db.prepare('INSERT OR IGNORE INTO friendships (user_id, friend_id, created_at) VALUES (?, ?, ?)').run(req.to_user_id, req.from_user_id, now);
+      return { id: requestId, status: 'accepted' };
+    } else {
+      db.prepare("UPDATE friend_requests SET status = 'declined' WHERE id = ?").run(requestId);
+      return { id: requestId, status: 'declined' };
+    }
+  },
+
+  getFriends(userId) {
+    return db.prepare(`
+      SELECT u.id, u.username, u.avatar, f.created_at
+      FROM friendships f
+      JOIN users u ON u.id = f.friend_id
+      WHERE f.user_id = ?
+      ORDER BY u.username ASC
+    `).all(userId).map(r => ({
+      id: r.id,
+      username: r.username,
+      avatar: r.avatar,
+      since: r.created_at
+    }));
+  },
+
+  removeFriend(userId, friendId) {
+    db.prepare('DELETE FROM friendships WHERE (user_id = ? AND friend_id = ?) OR (user_id = ? AND friend_id = ?)').run(userId, friendId, friendId, userId);
+    db.prepare('DELETE FROM friend_requests WHERE (from_user_id = ? AND to_user_id = ?) OR (from_user_id = ? AND to_user_id = ?)').run(userId, friendId, friendId, userId);
   }
 };
 

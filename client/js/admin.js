@@ -5,6 +5,7 @@
 
 import api from './api.js';
 import ui from './ui.js';
+import i18n from './language.js';
 import { showToast, sfx, escapeHtml } from './utils.js';
 
 const AVAILABLE_PERMISSIONS = [
@@ -25,11 +26,12 @@ const AVAILABLE_PERMISSIONS = [
 let currentUser = null;
 let currentUsersList = [];
 let targetActionUserId = null;
+let usersPage = 1;
+const USERS_PER_PAGE = 50;
+let usersTotal = 0;
 
 document.addEventListener('DOMContentLoaded', async () => {
-  ui.setupGlobalNav();
-
-  // 1. Authenticate admin access
+  // 1. Authenticate admin access (single /me call)
   const token = api.getToken();
   if (!token) {
     window.location.href = '/login.html?redirect=/admin.html';
@@ -39,6 +41,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   try {
     const res = await api.request('/me');
     currentUser = res.user;
+    if (currentUser) api.setUser(currentUser);
     if (!currentUser || (currentUser.role !== 'super_admin' && currentUser.role !== 'sub_admin')) {
       showToast('غير مصرح: هذا القسم مخصص للإدارة فقط', 'error');
       setTimeout(() => { window.location.href = '/lobby.html'; }, 1000);
@@ -49,6 +52,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     return;
   }
 
+  ui.setupGlobalNav({ skipProfileRefresh: true });
+
   // 2. Setup Admin Profile in Sidebar
   setupAdminSidebar();
 
@@ -58,14 +63,17 @@ document.addEventListener('DOMContentLoaded', async () => {
   // 4. Setup Modals
   setupModals();
 
-  // 5. Initial Data Load
-  loadOverviewStats();
-  loadUsers();
-  if (currentUser.role === 'super_admin') {
-    loadSubAdmins();
-  }
-  loadSkins();
-  loadAuditLogs();
+  // 5. Initial Data Load (deduplicated)
+  const [skins] = await Promise.all([
+    hasPermission('skins.view') ? api.getAdminSkins().catch(() => []) : Promise.resolve([]),
+    loadUsers(),
+    currentUser.role === 'super_admin' ? loadSubAdmins() : Promise.resolve(),
+    loadAuditLogs(),
+    loadAdminEmotes(),
+    loadAdminRooms()
+  ]);
+  loadOverviewStats({ prefetchedSkins: skins });
+  loadSkins({ prefetchedSkins: skins });
 });
 
 function hasPermission(perm) {
@@ -82,7 +90,7 @@ function setupAdminSidebar() {
   const usernameEl = document.getElementById('admin-sidebar-username');
   const roleEl = document.getElementById('admin-sidebar-role');
 
-  if (avatarEl) avatarEl.className = `admin-profile-avatar ${currentUser.avatar || 'avatar1'}`;
+  if (avatarEl) avatarEl.className = `avatar-badge admin-profile-avatar ${currentUser.avatar || 'avatar1'}`;
   if (usernameEl) usernameEl.textContent = currentUser.username;
   if (roleEl) {
     if (currentUser.role === 'super_admin') {
@@ -136,28 +144,55 @@ function setupTabNavigation() {
   });
 
   // Refresh buttons
-  document.getElementById('btn-refresh-users')?.addEventListener('click', loadUsers);
+  document.getElementById('btn-refresh-users')?.addEventListener('click', () => loadUsers());
   document.getElementById('btn-refresh-audit')?.addEventListener('click', loadAuditLogs);
+  document.getElementById('btn-refresh-emotes')?.addEventListener('click', loadAdminEmotes);
+  document.getElementById('btn-refresh-rooms')?.addEventListener('click', loadAdminRooms);
 
-  // Filters
-  document.getElementById('user-search-input')?.addEventListener('input', debounce(loadUsers, 300));
-  document.getElementById('user-role-filter')?.addEventListener('change', loadUsers);
-  document.getElementById('user-ban-filter')?.addEventListener('change', loadUsers);
-  document.getElementById('skin-game-filter')?.addEventListener('change', loadSkins);
+  document.getElementById('admin-create-emote-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!hasPermission('skins.create')) {
+      showToast('ليس لديك صلاحية إنشاء التفاعلات', 'error');
+      return;
+    }
+    const emoji = document.getElementById('emote-emoji-input')?.value.trim();
+    const name = document.getElementById('emote-name-input')?.value.trim();
+    const soundType = document.getElementById('emote-sound-input')?.value || 'pop';
+    const price = parseInt(document.getElementById('emote-price-input')?.value || '0', 10);
+    try {
+      await api.createAdminEmote({ emoji, name, soundType, price, status: 'published' });
+      e.target.reset();
+      sfx.winFanfare();
+      showToast('تم إضافة التفاعل للمتجر بنجاح! 🎭', 'success');
+      loadAdminEmotes();
+    } catch (err) {
+      sfx.errorBuzz();
+      showToast(err.message, 'error');
+    }
+  });
+
+  // Filters (reset to page 1 on filter change)
+  document.getElementById('user-search-input')?.addEventListener('input', debounce(() => { usersPage = 1; loadUsers(); }, 300));
+  document.getElementById('user-role-filter')?.addEventListener('change', () => { usersPage = 1; loadUsers(); });
+  document.getElementById('user-ban-filter')?.addEventListener('change', () => { usersPage = 1; loadUsers(); });
+  document.getElementById('skin-game-filter')?.addEventListener('change', () => loadSkins());
 }
 
 // ==========================================
 // Overview Section
 // ==========================================
-async function loadOverviewStats() {
+async function loadOverviewStats({ prefetchedSkins = null } = {}) {
   try {
-    const usersRes = await api.getAdminUsers({ limit: 1000 }).catch(() => ({ users: [] }));
-    const allUsers = usersRes.users || [];
-    const skins = await api.getAdminSkins().catch(() => []);
+    const [allRes, bannedRes, subRes, skins] = await Promise.all([
+      api.getAdminUsers({ limit: 1, offset: 0 }).catch(() => ({ total: 0, users: [] })),
+      api.getAdminUsers({ isBanned: 'true', limit: 1, offset: 0 }).catch(() => ({ total: 0, users: [] })),
+      api.getAdminUsers({ role: 'sub_admin', limit: 1, offset: 0 }).catch(() => ({ total: 0, users: [] })),
+      prefetchedSkins !== null ? Promise.resolve(prefetchedSkins) : api.getAdminSkins().catch(() => [])
+    ]);
 
-    const totalUsers = allUsers.length;
-    const bannedUsers = allUsers.filter(u => u.isBanned).length;
-    const subAdmins = allUsers.filter(u => u.role === 'sub_admin').length;
+    const totalUsers = allRes.total ?? (allRes.users || []).length;
+    const bannedUsers = bannedRes.total ?? (bannedRes.users || []).length;
+    const subAdmins = subRes.total ?? (subRes.users || []).length;
 
     const elTotal = document.getElementById('stat-total-users');
     const elBanned = document.getElementById('stat-banned-users');
@@ -187,8 +222,11 @@ async function loadUsers() {
   tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; padding: 2rem;">جاري تحميل الحسابات...</td></tr>';
 
   try {
-    const res = await api.getAdminUsers({ search, role, isBanned });
+    const offset = (usersPage - 1) * USERS_PER_PAGE;
+    const res = await api.getAdminUsers({ search, role, isBanned, limit: USERS_PER_PAGE, offset });
     currentUsersList = res.users || [];
+    usersTotal = res.total ?? currentUsersList.length;
+    renderUsersPagination();
 
     if (currentUsersList.length === 0) {
       tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; padding: 2rem; color: var(--text-muted);">لا توجد حسابات مطابقة للبحث</td></tr>';
@@ -291,8 +329,49 @@ async function loadUsers() {
       });
     });
   } catch (err) {
-    tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; color: var(--danger); padding: 2rem;">خطأ في تحميل الحسابات: ${err.message}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; color: var(--danger); padding: 2rem;">خطأ في تحميل الحسابات: ${escapeHtml(err.message)}</td></tr>`;
   }
+}
+
+function renderUsersPagination() {
+  const container = document.getElementById('users-pagination');
+  if (!container) return;
+
+  const totalPages = Math.max(1, Math.ceil(usersTotal / USERS_PER_PAGE));
+  if (usersTotal <= USERS_PER_PAGE) {
+    container.style.display = 'none';
+    return;
+  }
+
+  const isAr = i18n.getLanguage() === 'ar';
+  const start = (usersPage - 1) * USERS_PER_PAGE + 1;
+  const end = Math.min(usersPage * USERS_PER_PAGE, usersTotal);
+
+  container.style.display = 'flex';
+  container.innerHTML = `
+    <div style="color: var(--text-muted);">
+      ${isAr
+        ? `عرض ${start} - ${end} من أصل <strong>${usersTotal}</strong> حساب (صفحة ${usersPage} من ${totalPages})`
+        : `Showing ${start}–${end} of <strong>${usersTotal}</strong> users (Page ${usersPage} of ${totalPages})`}
+    </div>
+    <div class="admin-pagination-controls">
+      <button type="button" class="btn btn-sm btn-outline" id="users-prev-page" ${usersPage <= 1 ? 'disabled' : ''}>${isAr ? 'السابق' : 'Previous'}</button>
+      <button type="button" class="btn btn-sm btn-outline" id="users-next-page" ${usersPage >= totalPages ? 'disabled' : ''}>${isAr ? 'التالي' : 'Next'}</button>
+    </div>
+  `;
+
+  document.getElementById('users-prev-page')?.addEventListener('click', () => {
+    if (usersPage > 1) {
+      usersPage -= 1;
+      loadUsers();
+    }
+  });
+  document.getElementById('users-next-page')?.addEventListener('click', () => {
+    if (usersPage < totalPages) {
+      usersPage += 1;
+      loadUsers();
+    }
+  });
 }
 
 // ==========================================
@@ -407,7 +486,7 @@ async function loadSubAdmins() {
 // ==========================================
 // Game Skins Management
 // ==========================================
-async function loadSkins() {
+async function loadSkins({ prefetchedSkins = null } = {}) {
   const container = document.getElementById('skins-admin-container');
   if (!container || !hasPermission('skins.view')) return;
 
@@ -416,7 +495,7 @@ async function loadSkins() {
   container.innerHTML = '<div style="grid-column: 1 / -1; text-align: center; padding: 2rem; color: var(--text-muted);">جاري تحميل السكنات...</div>';
 
   try {
-    const allSkins = await api.getAdminSkins();
+    const allSkins = prefetchedSkins !== null ? prefetchedSkins : await api.getAdminSkins();
     const filtered = gameFilter ? allSkins.filter(s => s.gameType === gameFilter) : allSkins;
 
     if (filtered.length === 0) {
@@ -742,4 +821,94 @@ function debounce(func, wait) {
     clearTimeout(timeout);
     timeout = setTimeout(later, wait);
   };
+}
+
+// ==========================================
+// Quick Emotes Management
+// ==========================================
+async function loadAdminEmotes() {
+  const container = document.getElementById('admin-emotes-container');
+  if (!container || !hasPermission('skins.view')) return;
+  try {
+    const emotes = await api.getAdminEmotes();
+    if (emotes.length === 0) {
+      container.innerHTML = '<div style="grid-column: 1 / -1; text-align: center; padding: 2rem; color: var(--text-muted);">لا توجد تفاعلات مضافة بعد</div>';
+      return;
+    }
+    container.innerHTML = emotes.map(em => `
+      <div class="skin-admin-card" style="padding: 1rem; display: flex; flex-direction: column; gap: 0.65rem;">
+        <div style="display: flex; align-items: center; justify-content: space-between;">
+          <span style="font-size: 2rem;">${escapeHtml(em.emoji)}</span>
+          <span class="badge badge-info">⭐ ${em.price}</span>
+        </div>
+        <div style="font-weight: 800;">${escapeHtml(em.name)}</div>
+        <div style="font-size: 0.8rem; color: var(--text-muted);">Sound: ${escapeHtml(em.soundType)}</div>
+        <div style="display: flex; gap: 0.5rem; margin-top: auto;">
+          <button type="button" class="btn btn-xs btn-outline btn-test-emote" data-sound="${escapeHtml(em.soundType)}">🔊 اختبار</button>
+          ${hasPermission('skins.delete') ? `<button type="button" class="btn btn-xs btn-danger btn-del-emote" data-id="${em.id}">🗑️ حذف</button>` : ''}
+        </div>
+      </div>
+    `).join('');
+
+    container.querySelectorAll('.btn-test-emote').forEach(btn => {
+      btn.addEventListener('click', () => sfx.playEmote(btn.getAttribute('data-sound')));
+    });
+    container.querySelectorAll('.btn-del-emote').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        if (!confirm('هل تريد حذف هذا التفاعل؟')) return;
+        try {
+          await api.deleteAdminEmote(btn.getAttribute('data-id'));
+          showToast('تم حذف التفاعل', 'info');
+          loadAdminEmotes();
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+      });
+    });
+  } catch (err) {
+    container.innerHTML = `<div style="grid-column: 1 / -1; text-align: center; color: var(--danger);">${escapeHtml(err.message)}</div>`;
+  }
+}
+
+// ==========================================
+// Active Rooms Management
+// ==========================================
+async function loadAdminRooms() {
+  const tbody = document.getElementById('admin-rooms-tbody');
+  if (!tbody || !hasPermission('users.view')) return;
+  try {
+    const roomsList = await api.getAdminRooms();
+    if (roomsList.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; padding: 2rem; color: var(--text-muted);">لا توجد غرف نشطة حالياً</td></tr>';
+      return;
+    }
+    tbody.innerHTML = roomsList.map(r => `
+      <tr>
+        <td><code>${escapeHtml(r.code)}</code></td>
+        <td><strong>${escapeHtml((r.gameType || '').toUpperCase())}</strong></td>
+        <td><span class="status-badge ${r.status === 'PLAYING' ? 'status-active' : ''}">${escapeHtml(r.status)}</span></td>
+        <td>${(r.players || []).length} / ${r.maxPlayers}</td>
+        <td>👁️ ${(r.spectators || []).length}</td>
+        <td>
+          ${hasPermission('users.ban') ? `<button type="button" class="btn btn-xs btn-danger btn-close-admin-room" data-id="${r.id}">🚫 إغلاق الغرفة</button>` : '—'}
+        </td>
+      </tr>
+    `).join('');
+
+    tbody.querySelectorAll('.btn-close-admin-room').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        if (!confirm('هل أنت متأكد من إغلاق هذه الغرفة وإخراج جميع اللاعبين؟')) return;
+        try {
+          await api.closeAdminRoom(btn.getAttribute('data-id'));
+          showToast('تم إغلاق الغرفة بنجاح', 'success');
+          loadAdminRooms();
+          loadAuditLogs();
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+      });
+    });
+  } catch (err) {
+    tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; color: var(--danger);">${escapeHtml(err.message)}</td></tr>`;
+  }
 }

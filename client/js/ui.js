@@ -3,7 +3,7 @@
  */
 
 import i18n from './language.js';
-import { sfx } from './utils.js';
+import { sfx, escapeHtml } from './utils.js';
 import api from './api.js';
 
 class UIManager {
@@ -24,7 +24,10 @@ class UIManager {
     const themeToggleBtn = document.getElementById('theme-toggle-btn');
     if (themeToggleBtn) {
       themeToggleBtn.innerHTML = theme === 'dark' ? '☀️' : '🌙';
-      themeToggleBtn.setAttribute('title', theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode');
+      const titleKey = theme === 'dark' ? 'switchToLightMode' : 'switchToDarkMode';
+      const titleText = i18n.t(titleKey, theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode');
+      themeToggleBtn.setAttribute('title', titleText);
+      themeToggleBtn.setAttribute('aria-label', titleText);
     }
   }
 
@@ -120,7 +123,7 @@ class UIManager {
       if (isAdmin) {
         if (!adminLinkEl) {
           const isUl = navLinks.tagName.toLowerCase() === 'ul';
-          const linkHtml = `<a href="./admin.html" class="nav-link nav-link-admin" id="nav-admin-link">🛡️ الإدارة</a>`;
+          const linkHtml = `<a href="./admin.html" class="nav-link nav-link-admin" id="nav-admin-link" data-i18n="navAdmin">${i18n.t('navAdmin', '🛡️ الإدارة')}</a>`;
           if (isUl) {
             const li = document.createElement('li');
             li.id = 'nav-admin-li';
@@ -131,6 +134,9 @@ class UIManager {
             temp.innerHTML = linkHtml;
             navLinks.appendChild(temp.firstElementChild);
           }
+        } else {
+          adminLinkEl.setAttribute('data-i18n', 'navAdmin');
+          adminLinkEl.textContent = i18n.t('navAdmin', '🛡️ الإدارة');
         }
       } else {
         if (adminLinkEl) {
@@ -148,16 +154,19 @@ class UIManager {
           mobileDrawerUser.className = 'mobile-drawer-user-section';
           navLinks.insertBefore(mobileDrawerUser, navLinks.firstChild);
         }
+        const isCustomAvatar = Boolean(user.avatar && (user.avatar.startsWith('/') || user.avatar.startsWith('http')));
+        const avatarClass = isCustomAvatar ? '' : (user.avatar || 'avatar1');
+        const avatarStyle = isCustomAvatar ? `style="background-image: url('${escapeHtml(user.avatar)}'); background-size: cover; background-position: center;"` : '';
         mobileDrawerUser.innerHTML = `
           <div class="drawer-user-card">
-            <div class="avatar-badge ${user.avatar || 'avatar1'}"></div>
+            <div class="avatar-badge ${avatarClass}" ${avatarStyle}></div>
             <div class="drawer-user-info">
               <span class="drawer-username">${escapeHtml(user.username)}</span>
               <span class="badge ${user.role === 'super_admin' ? 'badge-primary' : (user.role === 'sub_admin' ? 'badge-info' : 'badge-guest')}" style="font-size: 0.72rem;">
-                ${user.role === 'super_admin' ? '👑 Super Admin' : (user.role === 'sub_admin' ? '🛡️ Admin' : (user.isGuest ? 'Guest' : 'لاعب'))}
+                ${user.role === 'super_admin' ? '👑 Super Admin' : (user.role === 'sub_admin' ? '🛡️ Admin' : (user.isGuest ? i18n.t('guestRoleBadge', 'Guest') : i18n.t('playerRoleBadge', 'لاعب')))}
               </span>
             </div>
-            <button class="btn btn-xs btn-outline drawer-logout-btn" id="drawer-logout-btn" title="تسجيل الخروج">🚪 خروج</button>
+            <button class="btn btn-xs btn-outline drawer-logout-btn" id="drawer-logout-btn" data-i18n="navLogout" title="${i18n.t('navLogout')}">${i18n.t('navLogout')}</button>
           </div>
         `;
         document.getElementById('drawer-logout-btn')?.addEventListener('click', () => api.logout());
@@ -169,14 +178,16 @@ class UIManager {
     // 2. Render desktop top bar user actions
     if (userContainer) {
       if (user) {
+        const isCustomAvatar = Boolean(user.avatar && (user.avatar.startsWith('/') || user.avatar.startsWith('http')));
+        const avatarClass = isCustomAvatar ? '' : (user.avatar || 'avatar1');
+        const avatarStyle = isCustomAvatar ? `style="background-image: url('${escapeHtml(user.avatar)}'); background-size: cover; background-position: center;"` : '';
         userContainer.innerHTML = `
           <div class="user-pill desktop-only-user-pill">
-            <div class="avatar-badge ${user.avatar || 'avatar1'}"></div>
+            <div class="avatar-badge ${avatarClass}" ${avatarStyle}></div>
             <span class="user-name">${escapeHtml(user.username)}</span>
             ${isAdmin ? `<span class="badge ${user.role === 'super_admin' ? 'badge-primary' : 'badge-info'}" style="font-size: 0.72rem;">${user.role === 'super_admin' ? '👑 Super Admin' : '🛡️ Admin'}</span>` : ''}
             ${user.isGuest ? '<span class="badge badge-guest">Guest</span>' : ''}
           </div>
-          ${isAdmin ? `<a href="./admin.html" id="header-admin-link" class="btn btn-sm btn-primary desktop-only-btn" style="background: linear-gradient(135deg, #e53e3e, #b83280); border: none; font-weight: bold;">🛡️ الإدارة</a>` : ''}
           <button id="logout-btn" class="btn btn-sm btn-outline desktop-only-btn" data-i18n="navLogout">${i18n.t('navLogout')}</button>
         `;
         document.getElementById('logout-btn')?.addEventListener('click', () => api.logout());
@@ -189,11 +200,11 @@ class UIManager {
     }
   }
 
-  setupGlobalNav() {
+  setupGlobalNav({ skipProfileRefresh = false } = {}) {
     this.renderHeaderUser();
 
     // Asynchronously refresh user profile from server to guarantee authoritative role/permissions
-    if (api.getToken()) {
+    if (!skipProfileRefresh && api.getToken()) {
       api.request('/me').then(res => {
         if (res && res.user) {
           api.setUser(res.user);
@@ -215,10 +226,17 @@ class UIManager {
         const next = i18n.getLanguage() === 'ar' ? 'en' : 'ar';
         i18n.setLanguage(next);
         langBtn.textContent = next === 'ar' ? 'English' : 'العربية';
+        this.updateHeaderTooltips();
+        this.renderHeaderUser();
         sfx.click();
       });
       langBtn.textContent = i18n.getLanguage() === 'ar' ? 'English' : 'العربية';
     }
+
+    this.updateHeaderTooltips();
+    window.addEventListener('languageChanged', () => {
+      this.updateHeaderTooltips();
+    });
 
     // Sound Toggle
     const soundBtn = document.getElementById('sound-toggle-btn');
@@ -271,6 +289,34 @@ class UIManager {
     }
 
     this.setupModals();
+  }
+
+  updateHeaderTooltips() {
+    const theme = document.documentElement.getAttribute('data-theme') || 'dark';
+    const themeBtn = document.getElementById('theme-toggle-btn');
+    if (themeBtn) {
+      const tTitle = i18n.t(theme === 'dark' ? 'switchToLightMode' : 'switchToDarkMode');
+      themeBtn.setAttribute('title', tTitle);
+      themeBtn.setAttribute('aria-label', tTitle);
+    }
+    const soundBtn = document.getElementById('sound-toggle-btn');
+    if (soundBtn) {
+      const sTitle = i18n.t('toggleSound');
+      soundBtn.setAttribute('title', sTitle);
+      soundBtn.setAttribute('aria-label', sTitle);
+    }
+    const menuBtn = document.getElementById('mobile-menu-toggle');
+    if (menuBtn) {
+      const mTitle = i18n.t('toggleNavigation');
+      menuBtn.setAttribute('title', mTitle);
+      menuBtn.setAttribute('aria-label', mTitle);
+    }
+    const storeBtn = document.getElementById('header-store-btn');
+    if (storeBtn) {
+      const stTitle = i18n.t('navStore');
+      storeBtn.setAttribute('title', stTitle);
+      storeBtn.setAttribute('aria-label', stTitle);
+    }
   }
 }
 

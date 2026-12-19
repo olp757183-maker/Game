@@ -29,7 +29,7 @@
       </nav>
 
       <div class="header-actions">
-        <a href="./store.html" class="icon-btn" title="المتجر" aria-label="المتجر" id="header-store-btn" style="text-decoration: none; display: inline-flex; align-items: center; justify-content: center;">🛍️</a>
+        <a href="./store.html" class="icon-btn" title="المتجر" aria-label="المتجر" id="header-store-btn">🛍️</a>
         <button id="theme-toggle-btn" class="icon-btn" title="Toggle Theme">☀️</button>
         <button id="sound-toggle-btn" class="icon-btn" title="Toggle Sound">🔊</button>
         <button id="lang-toggle-btn" class="btn btn-sm btn-outline">English</button>
@@ -70,20 +70,38 @@
       <div class="games-shelf">
         <div class="game-shelf-card featured-game-card">
           <div class="game-card-icon">🎴</div>
-          <h3 class="game-card-title">UNO</h3>
-          <p class="game-card-players">2-8 Players • Action Cards</p>
+          <h3 class="game-card-title" data-i18n="gameUnoTitle">أونو (UNO)</h3>
+          <p class="game-card-players" data-i18n="gameUnoMeta">2-8 لاعبين • أوراق حركة</p>
         </div>
 
         <div class="game-shelf-card featured-game-card">
           <div class="game-card-icon">♟️</div>
-          <h3 class="game-card-title">شطرنج (Chess)</h3>
-          <p class="game-card-players">2 Players • Clocks • Checkmate</p>
+          <h3 class="game-card-title" data-i18n="gameChessTitle">شطرنج</h3>
+          <p class="game-card-players" data-i18n="gameChessMeta">لاعبان • ساعة توقيت • كش مات</p>
         </div>
 
         <div class="game-shelf-card featured-game-card">
           <div class="game-card-icon">🁢</div>
-          <h3 class="game-card-title">دومينو (Domino)</h3>
-          <p class="game-card-players">2-4 Players • Double-Six Chain</p>
+          <h3 class="game-card-title" data-i18n="gameDominoTitle">دومينو</h3>
+          <p class="game-card-players" data-i18n="gameDominoMeta">2-4 لاعبين • سلسلة دبل ستة</p>
+        </div>
+
+        <div class="game-shelf-card featured-game-card">
+          <div class="game-card-icon">🎨</div>
+          <h3 class="game-card-title" data-i18n="gameDrawTitle">رسم وتخمين</h3>
+          <p class="game-card-players" data-i18n="gameDrawMeta">2-10 لاعبين • لوحة رسم • 250+ كلمة</p>
+        </div>
+
+        <div class="game-shelf-card featured-game-card">
+          <div class="game-card-icon">⚓</div>
+          <h3 class="game-card-title" data-i18n="gameBattleshipTitle">معركة السفن 3D</h3>
+          <p class="game-card-players" data-i18n="gameBattleshipMeta">لاعبان • بحر وسفن 3D • شبكة 10×10</p>
+        </div>
+
+        <div class="game-shelf-card featured-game-card">
+          <div class="game-card-icon">🕵️</div>
+          <h3 class="game-card-title" data-i18n="gameSpyfallTitle">الجاسوس / برا السالفة</h3>
+          <p class="game-card-players" data-i18n="gameSpyfallMeta">3-12 لاعب • 5 فئات • ذكاء وخداع</p>
         </div>
       </div>
     </section>
@@ -124,9 +142,31 @@
     </section>
   </main>
 
+  <!-- Join Room Modal -->
+  <div id="home-join-room-modal" class="modal-backdrop">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3 class="modal-title" data-i18n="joinModalTitle">الانضمام إلى غرفة</h3>
+        <button type="button" class="modal-close-btn" aria-label="Close">&times;</button>
+      </div>
+      <form id="home-join-room-form">
+        <div class="modal-body">
+          <div class="form-group">
+            <label class="form-label" for="home-join-room-code-input" data-i18n="enterRoomCodePrompt">أدخل رمز الغرفة المكون من 6 أحرف:</label>
+            <input type="text" id="home-join-room-code-input" class="form-control" required maxlength="8" data-i18n-placeholder="roomCodePlaceholder" placeholder="مثال: X7K92P" style="text-transform: uppercase; font-family: monospace; font-size: 1.2rem; text-align: center; letter-spacing: 2px;">
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline modal-close-btn" data-i18n="cancelBtn">إلغاء</button>
+          <button type="submit" class="btn btn-primary" data-i18n="joinBtn">انضمام</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Footer -->
   <footer class="site-footer">
-    <p>© 2026 Classic Games Online — Built with HTML5, CSS3, & Modern JavaScript.</p>
+    <p data-i18n="footerText">© 2026 ألعاب كلاسيكية أونلاين — صُممت بتقنيات الويب الحديثة.</p>
   </footer>
 
   <script type="module" src="./js/main.js"></script>

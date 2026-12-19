@@ -24,19 +24,20 @@
 
       <button id="mobile-menu-toggle" class="mobile-menu-btn icon-btn" aria-label="Toggle navigation" aria-expanded="false" title="Menu">☰</button>
       <ul id="site-nav-links" class="nav-links">
-        <li><a href="./index.html" class="nav-link">الرئيسية</a></li>
-        <li><a href="./lobby.html" class="nav-link">الغرف</a></li>
-        <li><a href="./store.html" class="nav-link">المتجر</a></li>
-        <li><a href="./profile.html" class="nav-link">الملف الشخصي</a></li>
-        <li><a href="./settings.html" class="nav-link">الإعدادات</a></li>
-        <li><a href="./admin.html" class="nav-link active">🛡️ الإدارة</a></li>
+        <li><a href="./index.html" class="nav-link" data-i18n="navHome">الرئيسية</a></li>
+        <li><a href="./lobby.html" class="nav-link" data-i18n="navLobby">الغرف</a></li>
+        <li><a href="./store.html" class="nav-link" data-i18n="navStore">المتجر</a></li>
+        <li><a href="./profile.html" class="nav-link" data-i18n="navProfile">الملف الشخصي</a></li>
+        <li><a href="./settings.html" class="nav-link" data-i18n="navSettings">الإعدادات</a></li>
+        <li><a href="./admin.html" class="nav-link active" id="nav-admin-link" data-i18n="navAdmin">🛡️ الإدارة</a></li>
       </ul>
 
       <div class="header-actions">
-        <a href="./store.html" id="header-store-btn" class="icon-btn store-icon-btn" title="المتجر" aria-label="المتجر" style="text-decoration: none;">🛒</a>
+        <a href="./store.html" id="header-store-btn" class="icon-btn store-icon-btn" title="المتجر" aria-label="المتجر">🛒</a>
         <button id="theme-toggle-btn" class="icon-btn" title="تبديل المظهر" aria-label="Toggle Theme">☀️</button>
         <button id="sound-toggle-btn" class="icon-btn" title="الصوت" aria-label="Toggle Sound">🔊</button>
-        <div id="header-user-actions" class="user-actions-wrap"></div>
+        <button id="lang-toggle-btn" class="btn btn-sm btn-outline" title="Toggle Language" aria-label="Toggle Language">English</button>
+        <div id="header-user-actions" class="user-actions-wrap" style="display: flex; gap: 0.5rem; align-items: center;"></div>
       </div>
     </div>
   </header>
@@ -56,15 +57,15 @@
           <span class="sep">/</span>
           <span class="current">محرر حزم السكنات الشامل</span>
         </div>
-        <h1 class="editor-main-title">📦 محرر حزم السكنات والمتجر</h1>
-        <p class="editor-subtitle">
+        <h1 class="editor-main-title" data-i18n="bundleEditorTitle">📦 محرر حزم السكنات والمتجر</h1>
+        <p class="editor-subtitle" data-i18n="bundleEditorSubtitle">
           أنشئ حزم سكنات متكاملة، ارفع صورًا منفصلة لكل ورقة وقطعة في اللعبة، عاين المظهر الفعلي، وانشرها للبيع بالنقاط في المتجر.
         </p>
       </div>
 
       <div class="header-action-group">
-        <a href="./admin.html" class="btn btn-outline btn-sm">↩ العودة للوحة الإدارة</a>
-        <a href="./store.html" class="btn btn-outline btn-sm">🛒 فتح المتجر</a>
+        <a href="./admin.html" class="btn btn-outline btn-sm" data-i18n="backToAdminBtn">↩ العودة للوحة الإدارة</a>
+        <a href="./store.html" class="btn btn-outline btn-sm" data-i18n="openStoreBtn">🛒 فتح المتجر</a>
       </div>
     </section>
 

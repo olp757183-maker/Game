@@ -116,6 +116,9 @@ class SocketClient {
         SOCKET_EVENTS.GAME_ERROR,
         SOCKET_EVENTS.REMATCH_UPDATE,
         SOCKET_EVENTS.CHAT_BROADCAST,
+        SOCKET_EVENTS.EMOTE_BROADCAST,
+        SOCKET_EVENTS.FRIEND_INVITE,
+        SOCKET_EVENTS.DRAW_STROKE,
         SOCKET_EVENTS.NOTIFICATION,
         SOCKET_EVENTS.ROOM_CLOSED,
         SOCKET_EVENTS.LOBBY_ROOM_CREATED,
@@ -131,6 +134,34 @@ class SocketClient {
         if (evt) {
           this.socket.on(evt, (data) => this.trigger(evt, data));
         }
+      });
+
+      // Real-time Friend Room Invite Banner
+      this.socket.on(SOCKET_EVENTS.FRIEND_INVITE, (invite) => {
+        sfx.turnAlert();
+        const isAr = i18n.getLanguage() === 'ar';
+        const existing = document.getElementById('friend-invite-banner');
+        if (existing) existing.remove();
+        const banner = document.createElement('div');
+        banner.id = 'friend-invite-banner';
+        banner.style.cssText = 'position:fixed;bottom:20px;left:50%;transform:translateX(-50%);z-index:10000;background:var(--surface);border:2px solid var(--accent);border-radius:14px;padding:0.85rem 1.25rem;display:flex;align-items:center;gap:0.85rem;box-shadow:0 12px 30px rgba(0,0,0,0.45);max-width:92vw;';
+        const text = document.createElement('span');
+        text.style.fontWeight = '700';
+        text.textContent = isAr
+          ? `📨 دعاك ${invite.fromUsername} للانضمام لغرفة ${(invite.gameType || '').toUpperCase()} (${invite.roomCode})`
+          : `📨 ${invite.fromUsername} invited you to ${(invite.gameType || '').toUpperCase()} room (${invite.roomCode})`;
+        const joinLink = document.createElement('a');
+        joinLink.href = `/room/${encodeURIComponent(invite.roomCode)}`;
+        joinLink.className = 'btn btn-sm btn-primary';
+        joinLink.textContent = isAr ? 'انضمام الآن' : 'Join Now';
+        const dismissBtn = document.createElement('button');
+        dismissBtn.type = 'button';
+        dismissBtn.className = 'btn btn-xs btn-outline';
+        dismissBtn.textContent = '✕';
+        dismissBtn.onclick = () => banner.remove();
+        banner.append(text, joinLink, dismissBtn);
+        document.body.appendChild(banner);
+        setTimeout(() => banner.remove(), 15000);
       });
 
       // Player Game Action Error handling (Non-fatal, warning toast, no room break)
@@ -153,12 +184,10 @@ class SocketClient {
           : (err.messageEn || err.messageAr || err.message || 'An error occurred');
         showToast(msg, 'error');
         this.trigger(SOCKET_EVENTS.ERROR, err);
-        this.trigger('room:error', err);
       };
 
       this.socket.on(SOCKET_EVENTS.ERROR, handleErr);
       this.socket.on('error:message', handleErr);
-      this.socket.on('room:error', handleErr);
 
       this.socket.on(SOCKET_EVENTS.NOTIFICATION, (data) => {
         const msg = i18n.getLanguage() === 'ar' ? (data.messageAr || data.messageEn) : (data.messageEn || data.messageAr);

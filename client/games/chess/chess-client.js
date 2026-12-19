@@ -161,12 +161,26 @@ export class ChessClient {
       });
     }
 
-    // Draw offer
+    // Draw offer & response
     const drawBtn = this.container.querySelector('#chess-draw-btn');
     if (drawBtn) {
       drawBtn.addEventListener('click', () => {
         socket.sendGameAction({ type: 'OFFER_DRAW' }, this.roomId);
         showToast('تم إرسال عرض التعادل إلى الخصم', 'info');
+      });
+    }
+
+    const acceptDrawBtn = this.container.querySelector('#chess-accept-draw-btn');
+    if (acceptDrawBtn) {
+      acceptDrawBtn.addEventListener('click', () => {
+        socket.sendGameAction({ type: 'RESPOND_DRAW', accept: true }, this.roomId);
+      });
+    }
+
+    const declineDrawBtn = this.container.querySelector('#chess-decline-draw-btn');
+    if (declineDrawBtn) {
+      declineDrawBtn.addEventListener('click', () => {
+        socket.sendGameAction({ type: 'RESPOND_DRAW', accept: false }, this.roomId);
       });
     }
   }

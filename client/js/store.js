@@ -5,10 +5,12 @@
 
 import api from './api.js';
 import ui from './ui.js';
+import i18n from './language.js';
 import { showToast, sfx, escapeHtml } from './utils.js';
 
 let currentUser = null;
 let allStoreSkins = [];
+let allStoreEmotes = [];
 let currentFilter = 'all';
 let pendingPurchaseSkin = null;
 
@@ -26,6 +28,10 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   // Load skins
   await loadSkins();
+
+  window.addEventListener('languageChanged', () => {
+    renderSkins();
+  });
 });
 
 async function refreshUserState() {
@@ -64,19 +70,89 @@ async function loadSkins() {
   const container = document.getElementById('store-skins-container');
   if (!container) return;
 
-  container.innerHTML = '<div style="grid-column: 1 / -1; text-align: center; padding: 3rem; color: var(--text-muted);">جاري تحميل سكنات الألعاب...</div>';
+  const isAr = i18n.getLanguage() === 'ar';
+  container.innerHTML = `<div style="grid-column: 1 / -1; text-align: center; padding: 3rem; color: var(--text-muted);">${isAr ? 'جاري تحميل سكنات الألعاب...' : 'Loading game skins...'}</div>`;
 
   try {
-    allStoreSkins = await api.getStoreSkins();
+    const [skins, emotes] = await Promise.all([
+      api.getStoreSkins(),
+      api.getStoreEmotes().catch(() => [])
+    ]);
+    allStoreSkins = skins;
+    allStoreEmotes = emotes;
     renderSkins();
   } catch (err) {
-    container.innerHTML = `<div style="grid-column: 1 / -1; text-align: center; color: var(--danger); padding: 3rem;">خطأ في تحميل المتجر: ${err.message}</div>`;
+    container.innerHTML = `<div style="grid-column: 1 / -1; text-align: center; color: var(--danger); padding: 3rem;">${isAr ? 'خطأ في تحميل المتجر:' : 'Error loading store:'} ${escapeHtml(err.message)}</div>`;
   }
 }
 
 function renderSkins() {
   const container = document.getElementById('store-skins-container');
   if (!container) return;
+
+  const isAr = i18n.getLanguage() === 'ar';
+
+  if (currentFilter === 'emotes') {
+    if (allStoreEmotes.length === 0) {
+      container.innerHTML = `<div style="grid-column: 1 / -1; text-align: center; padding: 3rem; color: var(--text-muted);">${isAr ? 'لا توجد تفاعلات متوفرة حالياً' : 'No emotes available yet'}</div>`;
+      return;
+    }
+    container.innerHTML = allStoreEmotes.map(em => {
+      const isFree = em.price === 0;
+      const owned = Boolean(em.isOwned);
+      const btnHtml = owned
+        ? `<button class="btn btn-outline btn-skin-action" disabled style="color: var(--success); border-color: var(--success);">${isAr ? '✓ مملوك' : '✓ Owned'}</button>`
+        : `<button class="btn btn-primary btn-skin-action btn-buy-emote" data-id="${em.id}">${isFree ? (isAr ? '🎁 مجاني' : '🎁 Free') : (isAr ? `شراء (${em.price} نقطة)` : `Buy (${em.price} pts)`)}</button>`;
+      return `
+        <div class="store-skin-card">
+          <div class="skin-card-header">
+            <span class="skin-game-tag">🎭 ${isAr ? 'تفاعل وصوت' : 'Emote & Sound'}</span>
+            <div class="skin-visual-demo" style="font-size: 3.2rem;">${escapeHtml(em.emoji)}</div>
+          </div>
+          <div class="skin-card-body">
+            <div class="skin-card-name">${escapeHtml(em.name)}</div>
+            <div class="skin-card-desc">${isAr ? 'يُستخدم داخل الغرف مع مؤثر صوتي فوري' : 'Use inside game rooms with instant sound effect'}</div>
+          </div>
+          <div class="skin-card-footer">
+            <div class="skin-price-tag">${isFree ? `🎁 ${isAr ? 'مجاني' : 'Free'}` : `⭐ ${em.price} ${isAr ? 'نقطة' : 'pts'}`}</div>
+            <div style="display:flex;gap:0.4rem;">
+              <button class="btn btn-sm btn-outline btn-preview-emote-sound" data-sound="${escapeHtml(em.soundType)}">🔊</button>
+              ${btnHtml}
+            </div>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    container.querySelectorAll('.btn-preview-emote-sound').forEach(btn => {
+      btn.addEventListener('click', () => sfx.playEmote(btn.getAttribute('data-sound')));
+    });
+    container.querySelectorAll('.btn-buy-emote').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        if (!currentUser || currentUser.isGuest) {
+          showToast(isAr ? 'يجب تسجيل الدخول بحساب لشراء التفاعلات' : 'Please sign in to purchase emotes', 'warning');
+          return;
+        }
+        try {
+          btn.disabled = true;
+          const res = await api.purchaseEmote(btn.getAttribute('data-id'));
+          sfx.winFanfare();
+          showToast(isAr ? 'تم شراء التفاعل بنجاح! 🎭' : 'Emote purchased! 🎭', 'success');
+          if (typeof res.newBalance === 'number') {
+            const bal = document.getElementById('user-points-balance');
+            if (bal) bal.textContent = res.newBalance;
+          }
+          allStoreEmotes = await api.getStoreEmotes();
+          renderSkins();
+        } catch (err) {
+          btn.disabled = false;
+          sfx.errorBuzz();
+          showToast(err.message, 'error');
+        }
+      });
+    });
+    return;
+  }
 
   let filtered = allStoreSkins;
   if (currentFilter === 'owned') {
@@ -86,11 +162,13 @@ function renderSkins() {
   }
 
   if (filtered.length === 0) {
-    container.innerHTML = '<div style="grid-column: 1 / -1; text-align: center; padding: 3rem; color: var(--text-muted);">لا توجد سكنات متوفرة في هذا القسم حالياً</div>';
+    container.innerHTML = `<div style="grid-column: 1 / -1; text-align: center; padding: 3rem; color: var(--text-muted);">${isAr ? 'لا توجد سكنات متوفرة في هذا القسم حالياً' : 'No skins available in this category yet'}</div>`;
     return;
   }
 
-  const gameNames = { uno: '🃏 UNO', chess: '♟️ Chess', domino: '🁢 Domino' };
+  const gameNames = isAr
+    ? { uno: '🃏 أونو', chess: '♟️ الشطرنج', domino: '🁢 الدومينو' }
+    : { uno: '🃏 UNO', chess: '♟️ Chess', domino: '🁢 Domino' };
   const gameIcons = { uno: '🎴', chess: '♚', domino: '🁢' };
 
   container.innerHTML = filtered.map(skin => {
@@ -102,28 +180,28 @@ function renderSkins() {
     let actionBtnHtml = '';
     if (!currentUser || currentUser.isGuest) {
       actionBtnHtml = isFree
-        ? `<button class="btn btn-primary btn-skin-action btn-buy-skin" data-id="${skin.id}" data-price="0" style="background: linear-gradient(135deg, #10b981, #059669); border: none;">🎁 الحصول مجاناً</button>`
-        : `<button class="btn btn-primary btn-skin-action btn-buy-skin" data-id="${skin.id}" data-price="${skin.price}">شراء (${skin.price} نقطة)</button>`;
+        ? `<button class="btn btn-primary btn-skin-action btn-buy-skin" data-id="${skin.id}" data-price="0" style="background: linear-gradient(135deg, #10b981, #059669); border: none;">${isAr ? '🎁 الحصول مجاناً' : '🎁 Get Free'}</button>`
+        : `<button class="btn btn-primary btn-skin-action btn-buy-skin" data-id="${skin.id}" data-price="${skin.price}">${isAr ? `شراء (${skin.price} نقطة)` : `Buy (${skin.price} pts)`}</button>`;
     } else if (isEquipped) {
       actionBtnHtml = `
         <div style="display: flex; gap: 0.35rem; align-items: center; flex-wrap: wrap;">
-          <button class="btn btn-outline btn-skin-action" disabled style="color: var(--success); border-color: var(--success); cursor: default; padding: 0.35rem 0.6rem;">✓ مُفعّل حالياً</button>
-          <button class="btn btn-xs btn-outline btn-revert-default" data-game="${skin.gameType}" title="العودة للمظهر الافتراضي للعبة" style="color: var(--text-muted); border-color: var(--border);">↩ الافتراضي</button>
+          <button class="btn btn-outline btn-skin-action" disabled style="color: var(--success); border-color: var(--success); cursor: default; padding: 0.35rem 0.6rem;">${isAr ? '✓ مُفعّل حالياً' : '✓ Equipped'}</button>
+          <button class="btn btn-xs btn-outline btn-revert-default" data-game="${skin.gameType}" title="${isAr ? 'العودة للمظهر الافتراضي للعبة' : 'Revert to default skin'}" style="color: var(--text-muted); border-color: var(--border);">${isAr ? '↩ الافتراضي' : '↩ Default'}</button>
         </div>
       `;
     } else if (isOwned) {
-      actionBtnHtml = `<button class="btn btn-outline btn-skin-action btn-equip-skin" data-id="${skin.id}" data-game="${skin.gameType}" style="border-color: var(--accent); color: var(--accent); font-weight: bold;">تفعيل السكن</button>`;
+      actionBtnHtml = `<button class="btn btn-outline btn-skin-action btn-equip-skin" data-id="${skin.id}" data-game="${skin.gameType}" style="border-color: var(--accent); color: var(--accent); font-weight: bold;">${isAr ? 'تفعيل السكن' : 'Equip Skin'}</button>`;
     } else if (isFree) {
-      actionBtnHtml = `<button class="btn btn-primary btn-skin-action btn-buy-skin" data-id="${skin.id}" data-price="0" style="background: linear-gradient(135deg, #10b981, #059669); border: none;">🎁 الحصول مجاناً</button>`;
+      actionBtnHtml = `<button class="btn btn-primary btn-skin-action btn-buy-skin" data-id="${skin.id}" data-price="0" style="background: linear-gradient(135deg, #10b981, #059669); border: none;">${isAr ? '🎁 الحصول مجاناً' : '🎁 Get Free'}</button>`;
     } else {
-      actionBtnHtml = `<button class="btn btn-primary btn-skin-action btn-buy-skin" data-id="${skin.id}" data-price="${skin.price}">شراء مقابل ${skin.price} نقطة</button>`;
+      actionBtnHtml = `<button class="btn btn-primary btn-skin-action btn-buy-skin" data-id="${skin.id}" data-price="${skin.price}">${isAr ? `شراء مقابل ${skin.price} نقطة` : `Buy for ${skin.price} pts`}</button>`;
     }
 
     const previewThumb = skin.previewUrl ? `<img src="${skin.previewUrl}" alt="${escapeHtml(skin.name)}" style="max-height: 85%; max-width: 85%; object-fit: contain; filter: drop-shadow(0 4px 8px rgba(0,0,0,0.5));">` : `<span class="skin-demo-symbol">${gameIcons[skin.gameType] || '⭐'}</span>`;
 
     const priceTagHtml = isFree
-      ? `<div class="skin-price-tag" style="color: #10b981;"><span>🎁</span><span style="font-weight: 800;">مجاني</span></div>`
-      : `<div class="skin-price-tag"><span>⭐</span><span>${skin.price}</span><span style="font-size: 0.75rem; color: var(--text-muted); font-weight: normal;">نقطة</span></div>`;
+      ? `<div class="skin-price-tag" style="color: #10b981;"><span>🎁</span><span style="font-weight: 800;">${isAr ? 'مجاني' : 'Free'}</span></div>`
+      : `<div class="skin-price-tag"><span>⭐</span><span>${skin.price}</span><span style="font-size: 0.75rem; color: var(--text-muted); font-weight: normal;">${isAr ? 'نقطة' : 'pts'}</span></div>`;
 
     return `
       <div class="store-skin-card ${themeClass} ${isEquipped ? 'is-equipped' : ''}">
@@ -135,12 +213,12 @@ function renderSkins() {
         </div>
         <div class="skin-card-body">
           <div class="skin-card-name">${escapeHtml(skin.name)}</div>
-          <div class="skin-card-desc">${escapeHtml(skin.description || 'سكن بصري مميز للعبة')}</div>
+          <div class="skin-card-desc">${escapeHtml(skin.description || (isAr ? 'سكن بصري مميز للعبة' : 'Exclusive visual game skin'))}</div>
         </div>
         <div class="skin-card-footer">
           ${priceTagHtml}
           <div style="display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap;">
-            <button class="btn btn-sm btn-outline btn-preview-bundle" data-id="${skin.id}" title="معاينة محتويات وحجارة/قطع الحزمة">👁️ معاينة</button>
+            <button class="btn btn-sm btn-outline btn-preview-bundle" data-id="${skin.id}" title="${isAr ? 'معاينة محتويات الحزمة' : 'Preview bundle contents'}">${isAr ? '👁️ معاينة' : '👁️ Preview'}</button>
             ${actionBtnHtml}
           </div>
         </div>

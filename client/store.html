@@ -30,7 +30,7 @@
       </nav>
 
       <div class="header-actions">
-        <a href="./store.html" class="icon-btn active" title="المتجر" aria-label="المتجر" id="header-store-btn" style="text-decoration: none; display: inline-flex; align-items: center; justify-content: center;">🛍️</a>
+        <a href="./store.html" class="icon-btn active" title="المتجر" aria-label="المتجر" id="header-store-btn">🛍️</a>
         <button id="theme-toggle-btn" class="icon-btn" title="Toggle Theme">☀️</button>
         <button id="sound-toggle-btn" class="icon-btn" title="Toggle Sound">🔊</button>
         <button id="lang-toggle-btn" class="btn btn-sm btn-outline">English</button>
@@ -44,14 +44,14 @@
     <!-- Store Hero Banner -->
     <div class="store-hero">
       <div class="store-title-wrap">
-        <h1>🛍️ متجر سكنات الألعاب</h1>
-        <p class="store-subtitle">استبدل نقاط فوزك في الألعاب بسكنات حصرية وبصرية لأونو، الشطرنج، والدومينو</p>
+        <h1 data-i18n="storeTitle">🛍️ متجر سكنات الألعاب</h1>
+        <p class="store-subtitle" data-i18n="storeSubtitle">استبدل نقاط فوزك في الألعاب بسكنات حصرية وبصرية لأونو، الشطرنج، والدومينو</p>
       </div>
 
       <div class="store-balance-badge">
         <span class="balance-icon">⭐</span>
         <div>
-          <div class="balance-label">رصيد نقاطك الحالي</div>
+          <div class="balance-label" data-i18n="storeBalanceLabel">رصيد نقاطك الحالي</div>
           <div class="balance-amount" id="user-points-balance">0</div>
         </div>
       </div>
@@ -59,16 +59,17 @@
 
     <!-- Category Filters -->
     <div class="store-filters">
-      <button class="store-filter-btn active" data-filter="all">🌟 جميع السكنات</button>
-      <button class="store-filter-btn" data-filter="uno">🃏 أونو (UNO)</button>
-      <button class="store-filter-btn" data-filter="chess">♟️ الشطرنج (Chess)</button>
-      <button class="store-filter-btn" data-filter="domino">🁢 الدومينو (Domino)</button>
-      <button class="store-filter-btn" data-filter="owned">🎒 سكناتي المملوكة</button>
+      <button class="store-filter-btn active" data-filter="all" data-i18n="storeFilterAll">🌟 جميع السكنات</button>
+      <button class="store-filter-btn" data-filter="uno" data-i18n="storeFilterUno">🃏 أونو</button>
+      <button class="store-filter-btn" data-filter="chess" data-i18n="storeFilterChess">♟️ الشطرنج</button>
+      <button class="store-filter-btn" data-filter="domino" data-i18n="storeFilterDomino">🁢 الدومينو</button>
+      <button class="store-filter-btn" data-filter="emotes" data-i18n="storeFilterEmotes">🎭 التفاعلات (Emotes)</button>
+      <button class="store-filter-btn" data-filter="owned" data-i18n="storeFilterOwned">🎒 سكناتي المملوكة</button>
     </div>
 
     <!-- Store Skins Grid -->
     <div class="store-skins-grid" id="store-skins-container">
-      <div style="grid-column: 1 / -1; text-align: center; padding: 3rem; color: var(--text-muted);">
+      <div style="grid-column: 1 / -1; text-align: center; padding: 3rem; color: var(--text-muted);" data-i18n="storeLoading">
         جاري تحميل المتجر...
       </div>
     </div>
@@ -78,29 +79,29 @@
   <div class="store-modal-backdrop" id="modal-purchase-skin">
     <div class="store-modal-box">
       <div class="store-modal-header">
-        <h3 style="font-weight: 800; font-size: 1.15rem;" id="purchase-modal-title">🛍️ تأكيد شراء السكن</h3>
+        <h3 style="font-weight: 800; font-size: 1.15rem;" id="purchase-modal-title" data-i18n="storePurchaseTitle">🛍️ تأكيد شراء السكن</h3>
         <button class="icon-btn modal-close-btn" id="close-purchase-modal">✕</button>
       </div>
       <div class="store-modal-body">
         <p style="font-size: 1.1rem;" id="purchase-modal-prompt">هل ترغب في شراء السكن: <strong id="purchase-skin-name" style="color: var(--accent);">--</strong>؟</p>
-        <div style="background: var(--surface-alt); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 1rem; text-align: right; line-height: 1.8;">
+        <div style="background: var(--surface-alt); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 1rem; text-align: start; line-height: 1.8;">
           <div style="display: flex; justify-content: space-between;">
-            <span>سعر السكن:</span>
+            <span data-i18n="storePriceLabel">سعر السكن:</span>
             <strong id="purchase-skin-price" style="color: var(--warning);">--</strong>
           </div>
           <div style="display: flex; justify-content: space-between;">
-            <span>رصيدك الحالي:</span>
+            <span data-i18n="storeCurrentBalanceLabel">رصيدك الحالي:</span>
             <span id="purchase-current-balance">0</span>
           </div>
           <div style="display: flex; justify-content: space-between; border-top: 1px solid var(--border); margin-top: 0.5rem; padding-top: 0.5rem; font-weight: 800;">
-            <span>الرصيد المتبقي بعد الشراء:</span>
+            <span data-i18n="storeAfterBalanceLabel">الرصيد المتبقي بعد الشراء:</span>
             <span id="purchase-after-balance" style="color: var(--success);">0</span>
           </div>
         </div>
       </div>
       <div class="store-modal-footer">
-        <button class="btn btn-outline modal-close-btn" id="cancel-purchase-btn">إلغاء</button>
-        <button class="btn btn-primary" id="confirm-purchase-btn">تأكيد الخصم والشراء</button>
+        <button class="btn btn-outline modal-close-btn" id="cancel-purchase-btn" data-i18n="cancelBtn">إلغاء</button>
+        <button class="btn btn-primary" id="confirm-purchase-btn" data-i18n="storeConfirmPurchaseBtn">تأكيد الخصم والشراء</button>
       </div>
     </div>
   </div>
@@ -109,7 +110,7 @@
   <div class="store-modal-backdrop" id="modal-preview-bundle" style="display: none;">
     <div class="store-modal-box" style="max-width: 800px; width: 95%;">
       <div class="store-modal-header">
-        <h3 style="font-weight: 800; font-size: 1.15rem;" id="preview-modal-title">👁️ معاينة حزمة السكنات</h3>
+        <h3 style="font-weight: 800; font-size: 1.15rem;" id="preview-modal-title" data-i18n="storePreviewTitle">👁️ معاينة حزمة السكنات</h3>
         <button class="icon-btn modal-close-btn" id="close-preview-modal">✕</button>
       </div>
       <div class="store-modal-body" style="max-height: 65vh; overflow-y: auto;">
@@ -121,14 +122,14 @@
         </div>
       </div>
       <div class="store-modal-footer">
-        <button class="btn btn-outline modal-close-btn" id="cancel-preview-btn">إغلاق</button>
-        <button class="btn btn-primary" id="preview-buy-btn">شراء الآن</button>
+        <button class="btn btn-outline modal-close-btn" id="cancel-preview-btn" data-i18n="closeBtn">إغلاق</button>
+        <button class="btn btn-primary" id="preview-buy-btn" data-i18n="storeBuyNowBtn">شراء الآن</button>
       </div>
     </div>
   </div>
 
   <footer class="site-footer">
-    <p>© 2026 Classic Games Online — Game Store</p>
+    <p data-i18n="storeFooter">© 2026 ألعاب كلاسيكية أونلاين — المتجر</p>
   </footer>
 
   <script type="module" src="./js/store.js"></script>

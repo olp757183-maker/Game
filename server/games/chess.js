@@ -21,6 +21,7 @@ export class ChessGame {
     this.board = this.createInitialBoard();
     this.currentTurn = CHESS_COLORS.WHITE;
     this.moveHistory = [];
+    this.capturedPieces = { w: [], b: [] }; // pieces captured BY w / BY b
     this.enPassantTarget = null; // { row, col }
     this.castlingRights = {
       w: { kingside: true, queenside: true },
@@ -41,6 +42,9 @@ export class ChessGame {
     }
     this.inCheck = false;
     this.drawOfferedBy = null;
+    this.halfMoveClock = 0; // Half-moves since last pawn move or capture (50-move rule = 100)
+    this.positionCounts = {};
+    this.recordCurrentPosition();
     this.startedAt = Date.now();
     this.endedAt = null;
     this.finishedAt = null;
@@ -62,6 +66,8 @@ export class ChessGame {
       },
       status: this.status,
       inCheck: this.inCheck,
+      halfMoveClock: this.halfMoveClock,
+      positionCounts: { ...this.positionCounts },
       winner: this.winner,
       winnerId: this.winnerId,
       loser: this.loser,
@@ -91,6 +97,8 @@ export class ChessGame {
     };
     this.status = snap.status;
     this.inCheck = snap.inCheck;
+    if (typeof snap.halfMoveClock === 'number') this.halfMoveClock = snap.halfMoveClock;
+    if (snap.positionCounts) this.positionCounts = { ...snap.positionCounts };
     this.winner = snap.winner;
     this.winnerId = snap.winnerId;
     this.loser = snap.loser;
@@ -164,14 +172,29 @@ export class ChessGame {
     this.endedAt = Date.now();
     this.finishedAt = this.endedAt;
     const opponent = this.players.find(p => p.color !== this.currentTurn);
-    this.winner = opponent ? opponent.username : null;
-    this.winnerId = opponent ? opponent.id : null;
-    this.loser = activePlayer.username;
-    this.loserId = activePlayer.id;
-    this.draw = false;
-    this.reason = 'TIMEOUT';
-    this.finishReason = 'TIMEOUT';
-    if (opponent) this.scores[opponent.username] = (this.scores[opponent.username] || 0) + 1;
+
+    // Official rule: Timeout against insufficient mating material is a Draw
+    if (opponent && this.hasInsufficientMatingMaterial(this.board, opponent.color)) {
+      this.winner = null;
+      this.winnerId = null;
+      this.loser = null;
+      this.loserId = null;
+      this.draw = true;
+      this.reason = 'TIMEOUT_INSUFFICIENT_MATERIAL';
+      this.finishReason = 'TIMEOUT_INSUFFICIENT_MATERIAL';
+      for (const p of this.players) {
+        this.scores[p.username] = (this.scores[p.username] || 0) + 0.5;
+      }
+    } else {
+      this.winner = opponent ? opponent.username : null;
+      this.winnerId = opponent ? opponent.id : null;
+      this.loser = activePlayer.username;
+      this.loserId = activePlayer.id;
+      this.draw = false;
+      this.reason = 'TIMEOUT';
+      this.finishReason = 'TIMEOUT';
+      if (opponent) this.scores[opponent.username] = (this.scores[opponent.username] || 0) + 1;
+    }
     this.clearTurnTimeout();
 
     if (this.room && typeof this.room.notifyStateChanged === 'function') {
@@ -212,11 +235,88 @@ export class ChessGame {
       for (let c = 0; c < 8; c++) {
         const piece = board[r][c];
         if (piece && piece.color === attackerColor) {
+          if (piece.type === 'p') {
+            // Pawns attack diagonally forward only, never straight ahead
+            const dir = attackerColor === 'w' ? -1 : 1;
+            if (r + dir === targetRow && (c - 1 === targetCol || c + 1 === targetCol)) {
+              return true;
+            }
+            continue;
+          }
           const attacks = this.getPseudoLegalMoves(board, r, c, false, null);
           if (attacks.some(m => m.to.row === targetRow && m.to.col === targetCol)) {
             return true;
           }
         }
+      }
+    }
+    return false;
+  }
+
+  getPositionKey() {
+    let boardStr = '';
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const p = this.board[r][c];
+        boardStr += p ? (p.color === 'w' ? p.type.toUpperCase() : p.type) : '.';
+      }
+      boardStr += '/';
+    }
+    const cr =
+      (this.castlingRights.w.kingside ? 'K' : '') +
+      (this.castlingRights.w.queenside ? 'Q' : '') +
+      (this.castlingRights.b.kingside ? 'k' : '') +
+      (this.castlingRights.b.queenside ? 'q' : '') || '-';
+    const ep = this.enPassantTarget ? `${this.enPassantTarget.row},${this.enPassantTarget.col}` : '-';
+    return `${boardStr} ${this.currentTurn} ${cr} ${ep}`;
+  }
+
+  recordCurrentPosition() {
+    const key = this.getPositionKey();
+    this.positionCounts[key] = (this.positionCounts[key] || 0) + 1;
+    return this.positionCounts[key];
+  }
+
+  hasInsufficientMatingMaterial(board, color) {
+    const pieces = [];
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const p = board[r][c];
+        if (p && p.color === color && p.type !== 'k') {
+          pieces.push({ type: p.type, row: r, col: c });
+        }
+      }
+    }
+    if (pieces.length === 0) return true; // Bare King
+    if (pieces.length === 1 && (pieces[0].type === 'b' || pieces[0].type === 'n')) {
+      return true; // King + single Bishop or Knight
+    }
+    return false;
+  }
+
+  isInsufficientMaterial(board) {
+    const whitePieces = [];
+    const blackPieces = [];
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const p = board[r][c];
+        if (!p || p.type === 'k') continue;
+        if (p.color === 'w') whitePieces.push({ type: p.type, row: r, col: c });
+        else blackPieces.push({ type: p.type, row: r, col: c });
+      }
+    }
+    const total = whitePieces.length + blackPieces.length;
+    if (total === 0) return true; // K vs K
+    if (total === 1) {
+      const only = whitePieces[0] || blackPieces[0];
+      return only.type === 'b' || only.type === 'n'; // K+B vs K or K+N vs K
+    }
+    if (whitePieces.length === 1 && blackPieces.length === 1) {
+      const wp = whitePieces[0];
+      const bp = blackPieces[0];
+      if (wp.type === 'b' && bp.type === 'b') {
+        // K+B vs K+B on same-colored squares
+        return ((wp.row + wp.col) % 2) === ((bp.row + bp.col) % 2);
       }
     }
     return false;
@@ -337,14 +437,16 @@ export class ChessGame {
         const kingRow = color === 'w' ? 7 : 0;
         if (r === kingRow && c === 4 && !this.isKingInCheck(board, color)) {
           // Kingside (O-O)
-          if (rights.kingside && !board[kingRow][5] && !board[kingRow][6]) {
+          const ksRook = board[kingRow][7];
+          if (rights.kingside && ksRook && ksRook.type === 'r' && ksRook.color === color && !board[kingRow][5] && !board[kingRow][6]) {
             if (!this.isSquareAttacked(board, kingRow, 5, enemyColor) &&
                 !this.isSquareAttacked(board, kingRow, 6, enemyColor)) {
               moves.push({ from: { row: r, col: c }, to: { row: kingRow, col: 6 }, isCastlingKingside: true });
             }
           }
           // Queenside (O-O-O)
-          if (rights.queenside && !board[kingRow][1] && !board[kingRow][2] && !board[kingRow][3]) {
+          const qsRook = board[kingRow][0];
+          if (rights.queenside && qsRook && qsRook.type === 'r' && qsRook.color === color && !board[kingRow][1] && !board[kingRow][2] && !board[kingRow][3]) {
             if (!this.isSquareAttacked(board, kingRow, 3, enemyColor) &&
                 !this.isSquareAttacked(board, kingRow, 2, enemyColor)) {
               moves.push({ from: { row: r, col: c }, to: { row: kingRow, col: 2 }, isCastlingQueenside: true });
@@ -442,10 +544,16 @@ export class ChessGame {
 
     // Execute Move on Board
     const movingPiece = this.board[from.row][from.col];
-    const capturedPiece = this.board[to.row][to.col];
+    const originalPieceType = movingPiece.type;
+    const isPawnMove = movingPiece.type === 'p';
+    const capturedPiece = validMove.isEnPassant ? this.board[from.row][to.col] : this.board[to.row][to.col];
 
     this.board[to.row][to.col] = movingPiece;
     this.board[from.row][from.col] = null;
+
+    if (capturedPiece) {
+      this.capturedPieces[player.color].push(capturedPiece.type);
+    }
 
     // Handle En Passant capture removal
     if (validMove.isEnPassant) {
@@ -470,15 +578,32 @@ export class ChessGame {
       }
     }
 
-    // Update Castling Rights
+    // Update Castling Rights (moved king/rook OR captured home-corner rook)
     if (movingPiece.type === 'k') {
       this.castlingRights[player.color].kingside = false;
       this.castlingRights[player.color].queenside = false;
     }
     if (movingPiece.type === 'r') {
-      if (from.col === 0) this.castlingRights[player.color].queenside = false;
-      if (from.col === 7) this.castlingRights[player.color].kingside = false;
+      const ownHomeRow = player.color === 'w' ? 7 : 0;
+      if (from.row === ownHomeRow && from.col === 0) this.castlingRights[player.color].queenside = false;
+      if (from.row === ownHomeRow && from.col === 7) this.castlingRights[player.color].kingside = false;
     }
+    if (capturedPiece && capturedPiece.type === 'r') {
+      const enemyColor = player.color === 'w' ? 'b' : 'w';
+      const enemyHomeRow = enemyColor === 'w' ? 7 : 0;
+      if (to.row === enemyHomeRow && to.col === 0) this.castlingRights[enemyColor].queenside = false;
+      if (to.row === enemyHomeRow && to.col === 7) this.castlingRights[enemyColor].kingside = false;
+    }
+
+    // Update 50-move half-move clock
+    if (isPawnMove || capturedPiece) {
+      this.halfMoveClock = 0;
+    } else {
+      this.halfMoveClock += 1;
+    }
+
+    // Clear any pending draw offer once a move is played
+    this.drawOfferedBy = null;
 
     // Update En Passant Target
     if (validMove.isDoublePawn) {
@@ -505,25 +630,67 @@ export class ChessGame {
     this.currentTurn = nextColor;
     this.inCheck = this.isKingInCheck(this.board, nextColor);
 
+    // Build standard algebraic notation
+    const files = 'abcdefgh';
+    const toSq = `${files[to.col]}${8 - to.row}`;
+    let notation = '';
+    if (validMove.isCastlingKingside) {
+      notation = 'O-O';
+    } else if (validMove.isCastlingQueenside) {
+      notation = 'O-O-O';
+    } else {
+      const pieceLetter = originalPieceType === 'p' ? '' : originalPieceType.toUpperCase();
+      const captureMark = capturedPiece ? (originalPieceType === 'p' ? `${files[from.col]}x` : 'x') : '';
+      const promoMark = (originalPieceType === 'p' && movingPiece.type !== 'p') ? `=${movingPiece.type.toUpperCase()}` : '';
+      notation = `${pieceLetter}${captureMark}${toSq}${promoMark}`;
+    }
+
     // Record history
-    this.moveHistory.push({
+    const moveRecord = {
       from,
       to,
       piece: movingPiece.type,
       color: player.color,
       captured: capturedPiece ? capturedPiece.type : null,
+      notation,
       timestamp: Date.now()
-    });
+    };
+    this.moveHistory.push(moveRecord);
 
     this.version++;
 
-    // Check for checkmate or stalemate
-    const opponentMoves = this.getLegalMoves(nextColor);
-    if (opponentMoves.length === 0) {
+    // Record position for Threefold Repetition
+    const repetitionCount = this.recordCurrentPosition();
+
+    // Check for checkmate, stalemate, insufficient material, 50-move rule, or threefold repetition
+    const endAsDraw = (drawReason) => {
       this.endedAt = Date.now();
       this.finishedAt = this.endedAt;
-      const opponentPlayer = this.players.find(p => p.color === nextColor);
+      this.status = GAME_STATUS.MATCH_END;
+      this.winner = null;
+      this.winnerId = null;
+      this.loser = null;
+      this.loserId = null;
+      this.draw = true;
+      this.reason = drawReason;
+      this.finishReason = drawReason;
+      for (const p of this.players) {
+        this.scores[p.username] = (this.scores[p.username] || 0) + 0.5;
+      }
+      this.clearTurnTimeout();
+    };
+
+    const opponentMoves = this.getLegalMoves(nextColor);
+    if (opponentMoves.length === 0 && this.inCheck) {
+      moveRecord.notation += '#';
+    } else if (this.inCheck) {
+      moveRecord.notation += '+';
+    }
+    if (opponentMoves.length === 0) {
       if (this.inCheck) {
+        this.endedAt = Date.now();
+        this.finishedAt = this.endedAt;
+        const opponentPlayer = this.players.find(p => p.color === nextColor);
         this.status = GAME_STATUS.MATCH_END;
         this.winner = player.username;
         this.winnerId = player.id;
@@ -533,20 +700,16 @@ export class ChessGame {
         this.reason = 'CHECKMATE';
         this.finishReason = 'CHECKMATE';
         this.scores[player.username] = (this.scores[player.username] || 0) + 1;
+        this.clearTurnTimeout();
       } else {
-        this.status = GAME_STATUS.MATCH_END;
-        this.winner = null;
-        this.winnerId = null;
-        this.loser = null;
-        this.loserId = null;
-        this.draw = true;
-        this.reason = 'STALEMATE';
-        this.finishReason = 'STALEMATE';
-        for (const p of this.players) {
-          this.scores[p.username] = (this.scores[p.username] || 0) + 0.5;
-        }
+        endAsDraw('STALEMATE');
       }
-      this.clearTurnTimeout();
+    } else if (this.isInsufficientMaterial(this.board)) {
+      endAsDraw('INSUFFICIENT_MATERIAL');
+    } else if (this.halfMoveClock >= 100) {
+      endAsDraw('FIFTY_MOVE_RULE');
+    } else if (repetitionCount >= 3) {
+      endAsDraw('THREEFOLD_REPETITION');
     } else {
       this.scheduleTurnTimeout();
     }
@@ -606,6 +769,21 @@ export class ChessGame {
     }
   }
 
+  getMaterialAdvantage() {
+    const vals = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+    let wScore = 0;
+    let bScore = 0;
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const p = this.board[r][c];
+        if (!p) continue;
+        if (p.color === 'w') wScore += (vals[p.type] || 0);
+        else bScore += (vals[p.type] || 0);
+      }
+    }
+    return wScore - bScore;
+  }
+
   getFinalRankings() {
     if (this.status !== GAME_STATUS.MATCH_END && this.status !== GAME_STATUS.FINISHED) {
       return [];
@@ -660,6 +838,9 @@ export class ChessGame {
       endedAt: this.endedAt,
       inCheck: this.inCheck,
       drawOfferedBy: this.drawOfferedBy,
+      enPassantTarget: this.enPassantTarget,
+      castlingRights: this.castlingRights,
+      halfMoveClock: this.halfMoveClock,
       players: this.players.map(p => {
         const isCurrent = (this.status === GAME_STATUS.PLAYING && p.color === this.currentTurn);
         const pTime = isCurrent ? Math.max(0, p.timeLeft - currentElapsed) : p.timeLeft;
@@ -674,6 +855,9 @@ export class ChessGame {
         };
       }),
       historyLength: this.moveHistory.length,
+      moveHistory: this.moveHistory.map(m => ({ notation: m.notation || '', color: m.color })),
+      capturedPieces: this.capturedPieces,
+      materialAdvantage: this.getMaterialAdvantage(),
       lastMove: this.moveHistory.length > 0 ? this.moveHistory[this.moveHistory.length - 1] : null
     };
   }
@@ -720,6 +904,9 @@ export class ChessGame {
       endedAt: this.endedAt,
       inCheck: this.inCheck,
       drawOfferedBy: this.drawOfferedBy,
+      enPassantTarget: this.enPassantTarget,
+      castlingRights: this.castlingRights,
+      halfMoveClock: this.halfMoveClock,
       myColor: myColor || 'spectator',
       players: this.players.map(p => {
         const isCurrent = (this.status === GAME_STATUS.PLAYING && p.color === this.currentTurn);
@@ -735,6 +922,9 @@ export class ChessGame {
         };
       }),
       historyLength: this.moveHistory.length,
+      moveHistory: this.moveHistory.map(m => ({ notation: m.notation || '', color: m.color })),
+      capturedPieces: this.capturedPieces,
+      materialAdvantage: this.getMaterialAdvantage(),
       lastMove: this.moveHistory.length > 0 ? this.moveHistory[this.moveHistory.length - 1] : null
     };
   }

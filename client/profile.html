@@ -27,7 +27,7 @@
       </nav>
 
       <div class="header-actions">
-        <a href="./store.html" class="icon-btn" title="المتجر" aria-label="المتجر" id="header-store-btn" style="text-decoration: none; display: inline-flex; align-items: center; justify-content: center;">🛍️</a>
+        <a href="./store.html" class="icon-btn" title="المتجر" aria-label="المتجر" id="header-store-btn">🛍️</a>
         <button id="theme-toggle-btn" class="icon-btn" title="Toggle Theme">☀️</button>
         <button id="sound-toggle-btn" class="icon-btn" title="Toggle Sound">🔊</button>
         <button id="lang-toggle-btn" class="btn btn-sm btn-outline">English</button>
@@ -47,7 +47,7 @@
       </div>
 
       <!-- Stats Grid -->
-      <h3 style="font-size: 1.2rem; font-weight: 800; margin-bottom: 1rem; border-top: 1px solid var(--border); padding-top: 1.5rem;">
+      <h3 style="font-size: 1.2rem; font-weight: 800; margin-bottom: 1rem; border-top: 1px solid var(--border); padding-top: 1.5rem;" data-i18n="profileStatsTitle">
         📊 إحصائيات المباريات
       </h3>
 
@@ -57,58 +57,271 @@
           <div style="font-size: 1.4rem; font-weight: 800; color: var(--accent);">0 Wins</div>
         </div>
         <div style="background: var(--surface-alt); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 1rem; text-align: center;">
-          <span style="font-size: 0.85rem; color: var(--text-muted);">شطرنج</span>
+          <span style="font-size: 0.85rem; color: var(--text-muted);" data-i18n="gameChessTitle">شطرنج</span>
           <div style="font-size: 1.4rem; font-weight: 800; color: var(--accent);">0 Wins</div>
         </div>
         <div style="background: var(--surface-alt); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 1rem; text-align: center;">
-          <span style="font-size: 0.85rem; color: var(--text-muted);">دومينو</span>
+          <span style="font-size: 0.85rem; color: var(--text-muted);" data-i18n="gameDominoTitle">دومينو</span>
           <div style="font-size: 1.4rem; font-weight: 800; color: var(--accent);">0 Wins</div>
         </div>
+      </div>
+
+      <!-- Edit Profile Section -->
+      <div style="margin-top: 2rem; border-top: 1px solid var(--border); padding-top: 1.5rem;">
+        <h3 style="font-size: 1.2rem; font-weight: 800; margin-bottom: 1.25rem;" data-i18n="profileEditTitle">
+          ✏️ تعديل الملف الشخصي
+        </h3>
+
+        <form id="profile-edit-form" style="display: flex; flex-direction: column; gap: 1.25rem;">
+          <!-- Avatar & Photo Upload -->
+          <div class="form-group">
+            <div class="form-label" id="profile-avatar-label" data-i18n="chooseAvatarLabel">اختر الأفاتار:</div>
+            <div style="display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; margin-top: 0.5rem;">
+              <div class="avatar-selection" role="radiogroup" aria-labelledby="profile-avatar-label" style="display: flex; gap: 0.65rem; flex-wrap: wrap;">
+                <label style="cursor: pointer;"><input type="radio" name="profile-avatar" value="avatar1" class="sr-only" aria-label="Avatar 1"><div class="avatar-badge avatar1" style="width: 42px; height: 42px;"></div></label>
+                <label style="cursor: pointer;"><input type="radio" name="profile-avatar" value="avatar2" class="sr-only" aria-label="Avatar 2"><div class="avatar-badge avatar2" style="width: 42px; height: 42px;"></div></label>
+                <label style="cursor: pointer;"><input type="radio" name="profile-avatar" value="avatar3" class="sr-only" aria-label="Avatar 3"><div class="avatar-badge avatar3" style="width: 42px; height: 42px;"></div></label>
+                <label style="cursor: pointer;"><input type="radio" name="profile-avatar" value="avatar4" class="sr-only" aria-label="Avatar 4"><div class="avatar-badge avatar4" style="width: 42px; height: 42px;"></div></label>
+                <label style="cursor: pointer;"><input type="radio" name="profile-avatar" value="avatar5" class="sr-only" aria-label="Avatar 5"><div class="avatar-badge avatar5" style="width: 42px; height: 42px;"></div></label>
+                <label style="cursor: pointer;"><input type="radio" name="profile-avatar" value="avatar6" class="sr-only" aria-label="Avatar 6"><div class="avatar-badge avatar6" style="width: 42px; height: 42px;"></div></label>
+              </div>
+
+              <label class="btn btn-sm btn-outline" style="cursor: pointer; margin: 0;">
+                <span data-i18n="profileUploadPhotoBtn">📷 رفع صورة من جهازك</span>
+                <input type="file" id="profile-avatar-file" accept="image/png,image/jpeg,image/webp,image/gif" style="display: none;">
+              </label>
+            </div>
+          </div>
+
+          <!-- Username -->
+          <div class="form-group">
+            <label class="form-label" for="edit-username-input" data-i18n="usernameLabel">اسم المستخدم:</label>
+            <input type="text" id="edit-username-input" class="form-control" minlength="3" maxlength="20" required autocomplete="username">
+          </div>
+
+          <div>
+            <button type="submit" id="save-profile-btn" class="btn btn-primary" data-i18n="profileSaveChangesBtn">
+              💾 حفظ التغييرات
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Change Password Section -->
+      <div id="profile-password-section" style="margin-top: 2rem; border-top: 1px solid var(--border); padding-top: 1.5rem;">
+        <h3 style="font-size: 1.2rem; font-weight: 800; margin-bottom: 1.25rem;" data-i18n="profileChangePasswordTitle">
+          🔒 تغيير كلمة المرور
+        </h3>
+
+        <form id="profile-password-form" style="display: flex; flex-direction: column; gap: 1rem;">
+          <input type="text" name="username" autocomplete="username" style="display: none;" aria-hidden="true" tabindex="-1">
+          <div class="form-group">
+            <label class="form-label" for="current-password-input" data-i18n="profileCurrentPasswordLabel">كلمة المرور الحالية:</label>
+            <input type="password" id="current-password-input" class="form-control" required autocomplete="current-password" placeholder="••••••••">
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="new-password-input" data-i18n="profileNewPasswordLabel">كلمة المرور الجديدة:</label>
+            <input type="password" id="new-password-input" class="form-control" minlength="6" required autocomplete="new-password" placeholder="••••••••">
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="confirm-new-password-input" data-i18n="profileConfirmNewPasswordLabel">تأكيد كلمة المرور الجديدة:</label>
+            <input type="password" id="confirm-new-password-input" class="form-control" minlength="6" required autocomplete="new-password" placeholder="••••••••">
+          </div>
+
+          <div>
+            <button type="submit" id="update-password-btn" class="btn btn-outline" data-i18n="profileUpdatePasswordBtn">
+              🔒 تحديث كلمة المرور
+            </button>
+          </div>
+        </form>
       </div>
     </div>
   </main>
 
   <footer class="site-footer">
-    <p>© 2026 Classic Games Online</p>
+    <p data-i18n="footerShort">© 2026 Classic Games Online</p>
   </footer>
 
   <script type="module">
     import api from './js/api.js';
     import ui from './js/ui.js';
+    import i18n from './js/language.js';
+    import { showToast, sfx } from './js/utils.js';
+
+    function applyAvatarToElement(el, avatar) {
+      if (!el) return;
+      const isCustom = Boolean(avatar && (avatar.startsWith('/') || avatar.startsWith('http')));
+      if (isCustom) {
+        el.className = 'avatar-badge';
+        el.style.backgroundImage = `url('${avatar}')`;
+        el.style.backgroundSize = 'cover';
+        el.style.backgroundPosition = 'center';
+      } else {
+        el.style.backgroundImage = '';
+        el.className = `avatar-badge ${avatar || 'avatar1'}`;
+      }
+    }
+
     document.addEventListener('DOMContentLoaded', async () => {
       ui.setupGlobalNav();
       const user = api.getUser();
       if (!user) {
-        window.location.href = '/login.html';
+        window.location.href = '/login.html?redirect=/profile.html';
         return;
       }
-      try {
-        const fullProfile = await api.getMe();
-        document.getElementById('profile-username-display').textContent = fullProfile.username;
-        document.getElementById('profile-email-display').textContent = fullProfile.email || (fullProfile.isGuest ? 'Guest Account' : '');
-        const avatarEl = document.getElementById('profile-avatar-display');
-        avatarEl.className = `avatar-badge ${fullProfile.avatar || 'avatar1'}`;
 
-        const totalScore = (fullProfile.stats || []).reduce((sum, s) => sum + (s.score || 0), 0);
-        const emailEl = document.getElementById('profile-email-display');
-        emailEl.innerHTML = fullProfile.isGuest
-          ? `<span style="color: var(--text-muted);">حساب ضيف (النقاط متاحة للحسابات المسجلة فقط)</span>`
-          : `${fullProfile.email || ''} <div style="display: inline-flex; align-items: center; background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(16, 185, 129, 0.4); color: #10b981; padding: 0.25rem 0.65rem; border-radius: 999px; font-weight: 700; font-size: 0.85rem; margin-top: 0.35rem;">🏆 إجمالي النقاط: ${totalScore} نقطة</div>`;
+      let currentProfile = null;
+      let selectedAvatar = user.avatar || 'avatar1';
+
+      const avatarDisplayEl = document.getElementById('profile-avatar-display');
+      const usernameDisplayEl = document.getElementById('profile-username-display');
+      const emailEl = document.getElementById('profile-email-display');
+      const usernameInput = document.getElementById('edit-username-input');
+      const passwordSection = document.getElementById('profile-password-section');
+
+      const highlightSelectedAvatar = (av) => {
+        document.querySelectorAll('input[name="profile-avatar"]').forEach(radio => {
+          const badge = radio.parentElement?.querySelector('.avatar-badge');
+          if (radio.value === av) {
+            radio.checked = true;
+            if (badge) badge.style.outline = '3px solid var(--accent)';
+          } else {
+            radio.checked = false;
+            if (badge) badge.style.outline = 'none';
+          }
+        });
+      };
+
+      try {
+        currentProfile = await api.getMe();
+        selectedAvatar = currentProfile.avatar || 'avatar1';
+        usernameDisplayEl.textContent = currentProfile.username;
+        usernameInput.value = currentProfile.username;
+        applyAvatarToElement(avatarDisplayEl, selectedAvatar);
+        highlightSelectedAvatar(selectedAvatar);
+
+        if (currentProfile.role === 'super_admin' && currentProfile.username.toLowerCase() === 'madara') {
+          usernameInput.disabled = true;
+          usernameInput.title = 'لا يمكن تغيير اسم حساب المدير الرئيسي';
+        }
+
+        if (currentProfile.isGuest && passwordSection) {
+          passwordSection.style.display = 'none';
+        }
+
+        const isAr = i18n.getLanguage() === 'ar';
+        const totalScore = (currentProfile.stats || []).reduce((sum, s) => sum + (s.score || 0), 0);
+        emailEl.innerHTML = currentProfile.isGuest
+          ? `<span style="color: var(--text-muted);">${isAr ? 'حساب ضيف (النقاط متاحة للحسابات المسجلة فقط)' : 'Guest Account (Points are available for registered accounts only)'}</span>`
+          : `${currentProfile.email || ''} <div style="display: inline-flex; align-items: center; background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(16, 185, 129, 0.4); color: #10b981; padding: 0.25rem 0.65rem; border-radius: 999px; font-weight: 700; font-size: 0.85rem; margin-top: 0.35rem;">🏆 ${isAr ? `إجمالي النقاط: ${totalScore} نقطة` : `Total Points: ${totalScore} pts`}</div>`;
 
         const statsCont = document.getElementById('profile-stats-container');
-        if (fullProfile.stats && fullProfile.stats.length > 0) {
-          statsCont.innerHTML = fullProfile.stats.map(s => `
+        if (currentProfile.stats && currentProfile.stats.length > 0) {
+          statsCont.innerHTML = currentProfile.stats.map(s => `
             <div style="background: var(--surface-alt); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 1.2rem; text-align: center;">
               <div style="font-size: 0.9rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase;">${s.game}</div>
-              <div style="font-size: 1.4rem; font-weight: 900; color: #10b981; margin: 0.25rem 0;">⭐ ${s.score || 0} نقطة</div>
-              <div style="font-size: 1.1rem; font-weight: 800; color: var(--accent); margin-bottom: 0.2rem;">${s.wins} Wins</div>
-              <div style="font-size: 0.8rem; color: var(--text-muted);">${s.matchesPlayed} Matches (${s.losses} Losses)</div>
+              <div style="font-size: 1.4rem; font-weight: 900; color: #10b981; margin: 0.25rem 0;">⭐ ${s.score || 0} ${isAr ? 'نقطة' : 'pts'}</div>
+              <div style="font-size: 1.1rem; font-weight: 800; color: var(--accent); margin-bottom: 0.2rem;">${s.wins} ${isAr ? 'فوز' : 'Wins'}</div>
+              <div style="font-size: 0.8rem; color: var(--text-muted);">${s.matchesPlayed} ${isAr ? 'مباراة' : 'Matches'} (${s.losses} ${isAr ? 'خسارة' : 'Losses'})</div>
             </div>
           `).join('');
         }
       } catch (e) {
         console.error(e);
       }
+
+      // Preset avatar selection
+      document.querySelectorAll('input[name="profile-avatar"]').forEach(radio => {
+        radio.addEventListener('change', () => {
+          selectedAvatar = radio.value;
+          applyAvatarToElement(avatarDisplayEl, selectedAvatar);
+          highlightSelectedAvatar(selectedAvatar);
+          sfx.click();
+        });
+      });
+
+      // Custom photo upload
+      const fileInput = document.getElementById('profile-avatar-file');
+      fileInput?.addEventListener('change', () => {
+        const file = fileInput.files?.[0];
+        if (!file) return;
+        if (file.size > 2 * 1024 * 1024) {
+          showToast(i18n.getLanguage() === 'ar' ? 'حجم الصورة أكبر من 2 ميجابايت' : 'Image size exceeds 2MB', 'error');
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = async () => {
+          try {
+            const res = await api.uploadAvatar(reader.result);
+            selectedAvatar = res.avatar;
+            applyAvatarToElement(avatarDisplayEl, selectedAvatar);
+            highlightSelectedAvatar('');
+            ui.renderHeaderUser();
+            sfx.winFanfare();
+            showToast(i18n.getLanguage() === 'ar' ? 'تم تحديث صورة الملف الشخصي بنجاح!' : 'Profile photo updated!', 'success');
+          } catch (err) {
+            sfx.errorBuzz();
+            showToast(err.message, 'error');
+          } finally {
+            fileInput.value = '';
+          }
+        };
+        reader.readAsDataURL(file);
+      });
+
+      // Save username & avatar
+      document.getElementById('profile-edit-form')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const saveBtn = document.getElementById('save-profile-btn');
+        const payload = { avatar: selectedAvatar };
+        if (!usernameInput.disabled) {
+          payload.username = usernameInput.value.trim();
+        }
+        try {
+          if (saveBtn) saveBtn.disabled = true;
+          const updated = await api.updateProfile(payload);
+          usernameDisplayEl.textContent = updated.username;
+          applyAvatarToElement(avatarDisplayEl, updated.avatar);
+          ui.renderHeaderUser();
+          sfx.winFanfare();
+          showToast(i18n.getLanguage() === 'ar' ? 'تم حفظ تعديلات الملف الشخصي بنجاح!' : 'Profile updated successfully!', 'success');
+        } catch (err) {
+          sfx.errorBuzz();
+          showToast(err.message, 'error');
+        } finally {
+          if (saveBtn) saveBtn.disabled = false;
+        }
+      });
+
+      // Change password
+      document.getElementById('profile-password-form')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const currentPassword = document.getElementById('current-password-input')?.value || '';
+        const newPassword = document.getElementById('new-password-input')?.value || '';
+        const confirmPassword = document.getElementById('confirm-new-password-input')?.value || '';
+        const passBtn = document.getElementById('update-password-btn');
+
+        if (newPassword !== confirmPassword) {
+          sfx.errorBuzz();
+          showToast(i18n.getLanguage() === 'ar' ? 'كلمتا المرور الجديدتان غير متطابقتين' : 'New passwords do not match', 'error');
+          return;
+        }
+
+        try {
+          if (passBtn) passBtn.disabled = true;
+          await api.changePassword({ currentPassword, newPassword, confirmPassword });
+          document.getElementById('profile-password-form')?.reset();
+          sfx.winFanfare();
+          showToast(i18n.getLanguage() === 'ar' ? 'تم تحديث كلمة المرور بنجاح!' : 'Password updated successfully!', 'success');
+        } catch (err) {
+          sfx.errorBuzz();
+          showToast(err.message, 'error');
+        } finally {
+          if (passBtn) passBtn.disabled = false;
+        }
+      });
     });
   </script>
 </body>

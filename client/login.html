@@ -40,21 +40,23 @@
       </div>
 
       <div class="auth-divider">
-        <span>أو تسجيل الدخول بالحساب</span>
+        <span data-i18n="orLoginWithAccount">أو تسجيل الدخول بالحساب</span>
       </div>
 
       <form id="login-form" class="auth-form">
+        <div id="login-error-banner" class="field-error" role="alert" aria-live="polite" style="margin-bottom: 0.75rem; font-size: 0.9rem;"></div>
+
         <div class="form-group">
-          <label class="form-label" for="identifier" data-i18n="usernameLabel">اسم المستخدم أو البريد:</label>
-          <input type="text" id="identifier" class="form-control" required placeholder="User or email@example.com">
+          <label class="form-label" for="identifier" data-i18n="usernameOrEmailLabel">اسم المستخدم أو البريد:</label>
+          <input type="text" id="identifier" class="form-control" required autocomplete="username" placeholder="User or email@example.com">
         </div>
 
         <div class="form-group">
           <label class="form-label" for="password" data-i18n="passwordLabel">كلمة المرور:</label>
-          <input type="password" id="password" class="form-control" required placeholder="••••••••">
+          <input type="password" id="password" class="form-control" required autocomplete="current-password" placeholder="••••••••">
         </div>
 
-        <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: 0.5rem;" data-i18n="navLogin">
+        <button type="submit" id="login-submit-btn" class="btn btn-primary" style="width: 100%; margin-top: 0.5rem;" data-i18n="navLogin">
           تسجيل الدخول
         </button>
       </form>
@@ -66,8 +68,30 @@
     </div>
   </main>
 
+  <!-- Guest Nickname Modal -->
+  <div id="guest-login-modal" class="modal-backdrop">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3 class="modal-title" data-i18n="guestLogin">الدخول كضيف</h3>
+        <button type="button" class="modal-close-btn" aria-label="Close">&times;</button>
+      </div>
+      <form id="guest-login-form">
+        <div class="modal-body">
+          <div class="form-group">
+            <label class="form-label" for="guest-nickname-input" data-i18n="guestNicknamePrompt">أدخل اسمك المستعار (اختياري):</label>
+            <input type="text" id="guest-nickname-input" class="form-control" maxlength="20" autocomplete="nickname" data-i18n-placeholder="guestNicknamePlaceholder" placeholder="مثال: GuestPlayer">
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline modal-close-btn" data-i18n="cancelBtn">إلغاء</button>
+          <button type="submit" id="guest-confirm-btn" class="btn btn-primary" data-i18n="guestLogin">الدخول كضيف</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <footer class="site-footer">
-    <p>© 2026 Classic Games Online</p>
+    <p data-i18n="footerShort">© 2026 Classic Games Online</p>
   </footer>
 
   <script type="module" src="./js/auth.js"></script>

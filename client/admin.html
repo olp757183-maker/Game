@@ -28,17 +28,17 @@
         <li><a href="./store.html" class="nav-link" id="nav-store-link" data-i18n="navStore">المتجر</a></li>
         <li><a href="./profile.html" class="nav-link" data-i18n="navProfile">الملف الشخصي</a></li>
         <li><a href="./settings.html" class="nav-link" data-i18n="navSettings">الإعدادات</a></li>
-        <li><a href="./admin.html" class="nav-link active" id="nav-admin-link">🛡️ الإدارة</a></li>
+        <li><a href="./admin.html" class="nav-link active" id="nav-admin-link" data-i18n="navAdmin">🛡️ الإدارة</a></li>
       </ul>
 
       <div class="header-actions">
-        <a href="./store.html" id="header-store-btn" class="icon-btn store-icon-btn" title="المتجر (Store)" aria-label="المتجر" style="text-decoration: none;">
+        <a href="./store.html" id="header-store-btn" class="icon-btn store-icon-btn" title="المتجر" aria-label="المتجر">
           🛒
         </a>
         <button id="theme-toggle-btn" class="icon-btn" title="Toggle Theme" aria-label="Toggle Theme">☀️</button>
-        <button id="lang-toggle-btn" class="icon-btn" title="تغيير اللغة" aria-label="Toggle Language">English</button>
-        <button id="sound-toggle-btn" class="icon-btn" title="كتم / تشغيل الصوت" aria-label="Toggle Sound">🔊</button>
-        <div id="header-user-actions" class="user-actions-wrap"></div>
+        <button id="sound-toggle-btn" class="icon-btn" title="Toggle Sound" aria-label="Toggle Sound">🔊</button>
+        <button id="lang-toggle-btn" class="btn btn-sm btn-outline" title="Toggle Language" aria-label="Toggle Language">English</button>
+        <div id="header-user-actions" class="user-actions-wrap" style="display: flex; gap: 0.5rem; align-items: center;"></div>
       </div>
     </div>
   </header>
@@ -48,7 +48,7 @@
     <!-- Sidebar -->
     <aside class="admin-sidebar">
       <div class="admin-profile-card">
-        <div class="admin-profile-avatar avatar1" id="admin-sidebar-avatar"></div>
+        <div class="avatar-badge admin-profile-avatar avatar1" id="admin-sidebar-avatar"></div>
         <div class="admin-profile-name" id="admin-sidebar-username">Admin</div>
         <div class="admin-role-badge admin-role-super" id="admin-sidebar-role">Super Admin</div>
       </div>
@@ -56,27 +56,35 @@
       <nav class="admin-nav-list" role="tablist">
         <button class="admin-nav-item active" data-target="section-overview" id="tab-overview">
           <span class="nav-icon">📊</span>
-          <span>نظرة عامة (Overview)</span>
+          <span data-i18n="adminTabOverview">نظرة عامة</span>
         </button>
         <button class="admin-nav-item" data-target="section-users" id="tab-users">
           <span class="nav-icon">👥</span>
-          <span>إدارة الحسابات (Users)</span>
+          <span data-i18n="adminTabUsers">إدارة الحسابات</span>
         </button>
         <button class="admin-nav-item" data-target="section-subadmins" id="tab-subadmins">
           <span class="nav-icon">🛡️</span>
-          <span>المديرون الفرعيون (Sub-Admins)</span>
+          <span data-i18n="adminTabSubAdmins">المديرون الفرعيون</span>
         </button>
         <button class="admin-nav-item" data-target="section-skins" id="tab-skins">
           <span class="nav-icon">🎨</span>
-          <span>سكنات الألعاب (Skins Store)</span>
+          <span data-i18n="adminTabSkins">سكنات الألعاب</span>
+        </button>
+        <button class="admin-nav-item" data-target="section-emotes" id="tab-emotes">
+          <span class="nav-icon">🎭</span>
+          <span data-i18n="adminTabEmotes">التفاعلات (Emotes)</span>
+        </button>
+        <button class="admin-nav-item" data-target="section-rooms" id="tab-rooms">
+          <span class="nav-icon">🏠</span>
+          <span data-i18n="adminTabRooms">الغرف النشطة</span>
         </button>
         <a href="./bundle-editor.html" class="admin-nav-item" style="text-decoration: none;">
           <span class="nav-icon">📦</span>
-          <span>محرر حزم السكنات</span>
+          <span data-i18n="adminTabBundleEditor">محرر حزم السكنات</span>
         </a>
         <button class="admin-nav-item" data-target="section-audit" id="tab-audit">
           <span class="nav-icon">📜</span>
-          <span>سجل التدقيق (Audit Log)</span>
+          <span data-i18n="adminTabAudit">سجل التدقيق</span>
         </button>
       </nav>
     </aside>
@@ -86,30 +94,30 @@
       <!-- 1. Overview Section -->
       <div class="admin-section active" id="section-overview">
         <div class="section-header">
-          <h1 class="section-title">📊 لوحة التحكم الإدارية</h1>
-          <span class="badge badge-info" id="admin-live-badge">🟢 متصل بالخادم</span>
+          <h1 class="section-title" data-i18n="adminDashboardTitle">📊 لوحة التحكم الإدارية</h1>
+          <span class="badge badge-info" id="admin-live-badge" data-i18n="adminLiveBadge">🟢 متصل بالخادم</span>
         </div>
 
         <div class="stats-grid">
           <div class="stat-card">
-            <div class="stat-title">إجمالي الحسابات المسجلة</div>
+            <div class="stat-title" data-i18n="adminStatTotalUsers">إجمالي الحسابات المسجلة</div>
             <div class="stat-value" id="stat-total-users">--</div>
-            <div class="stat-desc">مستخدمون حقيقيون في قاعدة البيانات</div>
+            <div class="stat-desc" data-i18n="adminStatTotalUsersDesc">مستخدمون حقيقيون في قاعدة البيانات</div>
           </div>
           <div class="stat-card">
-            <div class="stat-title">الحسابات المحظورة</div>
+            <div class="stat-title" data-i18n="adminStatBannedUsers">الحسابات المحظورة</div>
             <div class="stat-value" id="stat-banned-users" style="color: var(--danger);">--</div>
-            <div class="stat-desc">ممنوعون من الدخول والغرف فورياً</div>
+            <div class="stat-desc" data-i18n="adminStatBannedUsersDesc">ممنوعون من الدخول والغرف فورياً</div>
           </div>
           <div class="stat-card">
-            <div class="stat-title">المديرون الفرعيون</div>
+            <div class="stat-title" data-i18n="adminStatSubAdmins">المديرون الفرعيون</div>
             <div class="stat-value" id="stat-subadmins" style="color: var(--accent);">--</div>
-            <div class="stat-desc">بصلاحيات دقيقة مخصصة</div>
+            <div class="stat-desc" data-i18n="adminStatSubAdminsDesc">بصلاحيات دقيقة مخصصة</div>
           </div>
           <div class="stat-card">
-            <div class="stat-title">سكنات الألعاب بالمتجر</div>
+            <div class="stat-title" data-i18n="adminStatTotalSkins">سكنات الألعاب بالمتجر</div>
             <div class="stat-value" id="stat-total-skins" style="color: var(--warning);">--</div>
-            <div class="stat-desc">أونو • شطرنج • دومينو بالنقاط</div>
+            <div class="stat-desc" data-i18n="adminStatTotalSkinsDesc">أونو • شطرنج • دومينو بالنقاط</div>
           </div>
         </div>
 
@@ -127,25 +135,25 @@
       <!-- 2. Users Management Section -->
       <div class="admin-section" id="section-users">
         <div class="section-header">
-          <h2 class="section-title">👥 إدارة الحسابات والمستخدمين</h2>
-          <button class="btn btn-outline btn-sm" id="btn-refresh-users">🔄 تحديث القائمة</button>
+          <h2 class="section-title" data-i18n="adminUsersSectionTitle">👥 إدارة الحسابات والمستخدمين</h2>
+          <button class="btn btn-outline btn-sm" id="btn-refresh-users" data-i18n="adminRefreshList">🔄 تحديث القائمة</button>
         </div>
 
         <div class="toolbar-bar">
           <div class="search-input-wrap">
             <span class="search-icon">🔍</span>
-            <input type="text" id="user-search-input" class="form-control" placeholder="ابحث بالاسم أو البريد أو المعرف...">
+            <input type="text" id="user-search-input" class="form-control" aria-label="Search users" data-i18n-placeholder="adminSearchUsersPlaceholder" placeholder="ابحث بالاسم أو البريد أو المعرف...">
           </div>
-          <select id="user-role-filter" class="form-control" style="width: 150px;">
-            <option value="">كل الأدوار</option>
-            <option value="user">مستخدم عادي</option>
-            <option value="sub_admin">مدير فرعي</option>
-            <option value="super_admin">المدير الرئيسي</option>
+          <select id="user-role-filter" class="form-control" aria-label="Filter by role" style="width: 150px;">
+            <option value="" data-i18n="adminFilterAllRoles">كل الأدوار</option>
+            <option value="user" data-i18n="adminRoleUser">مستخدم عادي</option>
+            <option value="sub_admin" data-i18n="adminRoleSubAdmin">مدير فرعي</option>
+            <option value="super_admin" data-i18n="adminRoleSuperAdmin">المدير الرئيسي</option>
           </select>
-          <select id="user-ban-filter" class="form-control" style="width: 150px;">
-            <option value="">كل الحالات</option>
-            <option value="false">نشط فقط</option>
-            <option value="true">محظور فقط</option>
+          <select id="user-ban-filter" class="form-control" aria-label="Filter by status" style="width: 150px;">
+            <option value="" data-i18n="adminFilterAllStatuses">كل الحالات</option>
+            <option value="false" data-i18n="adminStatusActiveOnly">نشط فقط</option>
+            <option value="true" data-i18n="adminStatusBannedOnly">محظور فقط</option>
           </select>
         </div>
 
@@ -153,12 +161,12 @@
           <table class="admin-table" id="users-table">
             <thead>
               <tr>
-                <th>المستخدم</th>
-                <th>الدور</th>
-                <th>النقاط</th>
-                <th>الحالة</th>
-                <th>تاريخ التسجيل</th>
-                <th>الإجراءات</th>
+                <th data-i18n="adminColUser">المستخدم</th>
+                <th data-i18n="adminColRole">الدور</th>
+                <th data-i18n="adminColPoints">النقاط</th>
+                <th data-i18n="adminColStatus">الحالة</th>
+                <th data-i18n="adminColCreatedAt">تاريخ التسجيل</th>
+                <th data-i18n="adminColActions">الإجراءات</th>
               </tr>
             </thead>
             <tbody id="users-tbody">
@@ -168,6 +176,7 @@
             </tbody>
           </table>
         </div>
+        <div id="users-pagination" class="admin-pagination-bar" style="display: none;"></div>
       </div>
 
       <!-- 3. Sub-Admins Management Section -->
@@ -195,11 +204,11 @@
         </div>
 
         <div class="toolbar-bar">
-          <select id="skin-game-filter" class="form-control" style="width: 160px;">
-            <option value="">كل الألعاب</option>
-            <option value="uno">أونو (UNO)</option>
-            <option value="chess">شطرنج (Chess)</option>
-            <option value="domino">دومينو (Domino)</option>
+          <select id="skin-game-filter" class="form-control" aria-label="Filter skins by game" style="width: 160px;">
+            <option value="" data-i18n="filterAll">كل الألعاب</option>
+            <option value="uno">UNO</option>
+            <option value="chess" data-i18n="gameChessTitle">شطرنج</option>
+            <option value="domino" data-i18n="gameDominoTitle">دومينو</option>
           </select>
         </div>
 
@@ -232,6 +241,56 @@
               <tr>
                 <td colspan="5" style="text-align: center; padding: 2rem;">جاري تحميل سجل التدقيق...</td>
               </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 6. Quick Emotes Management Section -->
+      <div class="admin-section" id="section-emotes">
+        <div class="section-header">
+          <h2 class="section-title">🎭 إدارة التفاعلات السريعة (Emotes & Sounds)</h2>
+          <button class="btn btn-outline btn-sm" id="btn-refresh-emotes">🔄 تحديث</button>
+        </div>
+
+        <form id="admin-create-emote-form" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.75rem; background: var(--surface-alt); padding: 1rem; border-radius: var(--radius-md); border: 1px solid var(--border); margin-bottom: 1.25rem;">
+          <input type="text" id="emote-emoji-input" class="form-control" required maxlength="8" placeholder="الإيموجي (مثال: 😎)" aria-label="Emote Emoji">
+          <input type="text" id="emote-name-input" class="form-control" required maxlength="40" placeholder="اسم التفاعل" aria-label="Emote Name">
+          <select id="emote-sound-input" class="form-control" aria-label="Sound Effect">
+            <option value="pop">🔊 Pop</option>
+            <option value="clap">👏 Clap</option>
+            <option value="laugh">😂 Laugh</option>
+            <option value="fire">🔥 Fire</option>
+            <option value="shock">😱 Shock</option>
+          </select>
+          <input type="number" id="emote-price-input" class="form-control" min="0" value="10" placeholder="السعر بالنقاط" aria-label="Price">
+          <button type="submit" class="btn btn-primary">➕ إضافة تفاعل</button>
+        </form>
+
+        <div id="admin-emotes-container" class="skins-admin-grid"></div>
+      </div>
+
+      <!-- 7. Active Rooms Management Section -->
+      <div class="admin-section" id="section-rooms">
+        <div class="section-header">
+          <h2 class="section-title">🏠 إدارة الغرف النشطة</h2>
+          <button class="btn btn-outline btn-sm" id="btn-refresh-rooms">🔄 تحديث الغرف</button>
+        </div>
+
+        <div class="table-responsive">
+          <table class="admin-table" id="admin-rooms-table">
+            <thead>
+              <tr>
+                <th>الرمز</th>
+                <th>اللعبة</th>
+                <th>الحالة</th>
+                <th>اللاعبون</th>
+                <th>المتفرجون</th>
+                <th>الإجراء</th>
+              </tr>
+            </thead>
+            <tbody id="admin-rooms-tbody">
+              <tr><td colspan="6" style="text-align: center; padding: 2rem;">جاري تحميل الغرف النشطة...</td></tr>
             </tbody>
           </table>
         </div>

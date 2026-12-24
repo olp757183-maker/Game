@@ -38,21 +38,24 @@ img, video, canvas, svg, iframe, table, input, textarea, select {
 .header-container,
 .header-inner,
 .hero-section,
-.lobby-container,
 .room-container,
 .store-page-wrap,
 .bundle-editor-layout,
 .admin-layout,
+.site-footer {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
 .auth-container,
+.lobby-container,
 .profile-container,
 .settings-container,
 .settings-wrap,
 .profile-wrap,
 .settings-card,
-.profile-card,
-.site-footer {
-  width: 100%;
-  max-width: 100%;
+.profile-card {
   box-sizing: border-box;
 }
 
@@ -74,11 +77,6 @@ img, video, canvas, svg, iframe, table, input, textarea, select {
 @media (min-width: 1280px) {
   .hero-title {
     font-size: clamp(2.4rem, 4vw, 3.2rem) !important;
-  }
-
-  .chess-board {
-    width: min(520px, 80vw, calc(100dvh - 240px));
-    height: min(520px, 80vw, calc(100dvh - 240px));
   }
 }
 
@@ -149,11 +147,6 @@ img, video, canvas, svg, iframe, table, input, textarea, select {
     border-left: none;
     border-right: none;
   }
-
-  .chess-board {
-    width: min(420px, 88vw, calc(100dvh - 220px));
-    height: min(420px, 88vw, calc(100dvh - 220px));
-  }
 }
 
 /* --------------------------------------------------------------------------
@@ -222,6 +215,8 @@ img, video, canvas, svg, iframe, table, input, textarea, select {
 
   .nav-links.mobile-nav-open {
     display: flex;
+    max-height: calc(100dvh - 68px);
+    overflow-y: auto;
   }
 
   .nav-links li {
@@ -374,19 +369,36 @@ img, video, canvas, svg, iframe, table, input, textarea, select {
     font-size: 0.82rem;
   }
 
-  /* Room Page Mobile Layout */
+  /* Room Page Mobile Layout — compact 2-row header */
   .room-header {
-    padding: 0.4rem 0.6rem;
-    gap: 0.4rem;
+    padding: 0.35rem 0.5rem;
+    gap: 0.35rem 0.45rem;
+  }
+
+  .room-meta-group {
+    gap: 0.3rem 0.4rem;
+    flex: 1 1 100%;
+    justify-content: space-between;
+  }
+
+  .room-actions-group {
+    flex: 1 1 100%;
+    justify-content: flex-end;
+    gap: 0.3rem;
   }
 
   .room-code-badge {
-    padding: 0.25rem 0.5rem;
-    font-size: 0.92rem;
+    padding: 0.2rem 0.45rem;
+    font-size: 0.85rem;
   }
 
   .room-game-title {
-    font-size: 0.95rem;
+    font-size: 0.88rem;
+  }
+
+  #room-host-badge {
+    font-size: 0.7rem;
+    padding: 0.15rem 0.45rem;
   }
 
   .room-actions-group .btn {
@@ -764,6 +776,14 @@ img, video, canvas, svg, iframe, table, input, textarea, select {
     grid-template-columns: 1fr 260px !important;
     height: calc(100dvh - 42px) !important;
     overflow: hidden !important;
+  }
+
+  .room-main-content.no-sidebar {
+    grid-template-columns: 1fr !important;
+  }
+
+  .room-main-content.no-sidebar .room-sidebar {
+    display: none !important;
   }
 
   .room-game-stage {

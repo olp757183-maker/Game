@@ -17,7 +17,7 @@ if (!fs.existsSync(DATA_DIR)) {
   fs.mkdirSync(DATA_DIR, { recursive: true });
 }
 
-const DB_PATH = process.env.DATABASE_PATH || path.join(DATA_DIR, 'classic_games.db');
+const DB_PATH = process.env.DATABASE_PATH || process.env.DB_PATH || path.join(DATA_DIR, 'classic_games.db');
 const db = new DatabaseSync(DB_PATH);
 
 // Enable WAL mode & performance pragmas for high concurrency and low latency
@@ -175,26 +175,8 @@ db.exec(`
     created_at INTEGER NOT NULL
   );
 
-  CREATE TABLE IF NOT EXISTS emotes (
-    id TEXT PRIMARY KEY,
-    name TEXT NOT NULL,
-    emoji TEXT NOT NULL,
-    sound_type TEXT NOT NULL DEFAULT 'pop',
-    price INTEGER NOT NULL DEFAULT 0,
-    status TEXT NOT NULL DEFAULT 'published',
-    created_by TEXT NOT NULL,
-    created_at INTEGER NOT NULL
-  );
-
-  CREATE TABLE IF NOT EXISTS user_emotes (
-    user_id TEXT NOT NULL,
-    emote_id TEXT NOT NULL,
-    acquired_at INTEGER NOT NULL,
-    price_paid INTEGER NOT NULL DEFAULT 0,
-    PRIMARY KEY (user_id, emote_id),
-    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
-    FOREIGN KEY (emote_id) REFERENCES emotes(id) ON DELETE CASCADE
-  );
+  DROP TABLE IF EXISTS user_emotes;
+  DROP TABLE IF EXISTS emotes;
 
   CREATE TABLE IF NOT EXISTS friend_requests (
     id TEXT PRIMARY KEY,
@@ -223,7 +205,6 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS idx_point_tx_user ON point_transactions(user_id, created_at DESC);
   CREATE INDEX IF NOT EXISTS idx_audit_logs_created ON admin_audit_logs(created_at DESC);
   CREATE INDEX IF NOT EXISTS idx_skins_type_status ON skins(game_type, status);
-  CREATE INDEX IF NOT EXISTS idx_emotes_status ON emotes(status);
   CREATE INDEX IF NOT EXISTS idx_friend_req_to ON friend_requests(to_user_id, status);
   CREATE INDEX IF NOT EXISTS idx_friend_req_from ON friend_requests(from_user_id, status);
   CREATE INDEX IF NOT EXISTS idx_game_results_finished ON game_results(finished_at DESC);
@@ -559,7 +540,6 @@ export const database = {
   deleteUser(userId) {
     db.prepare('DELETE FROM admin_permissions WHERE user_id = ?').run(userId);
     db.prepare('DELETE FROM user_skins WHERE user_id = ?').run(userId);
-    db.prepare('DELETE FROM user_emotes WHERE user_id = ?').run(userId);
     db.prepare('DELETE FROM friend_requests WHERE from_user_id = ? OR to_user_id = ?').run(userId, userId);
     db.prepare('DELETE FROM friendships WHERE user_id = ? OR friend_id = ?').run(userId, userId);
     db.prepare('DELETE FROM point_transactions WHERE user_id = ?').run(userId);
@@ -885,7 +865,7 @@ export const database = {
         description: 'بطاقات أونو عصرية بإضاءة نيون ملونة وحدود متوهجة.',
         price: 25,
         status: 'published',
-        previewUrl: '/assets/skins/uno-neon.png',
+        previewUrl: '',
         configJson: JSON.stringify({ theme: 'neon', glow: true }),
         createdBy: 'system'
       },
@@ -896,7 +876,7 @@ export const database = {
         description: 'تصميم داكن أنيق بألوان عميقة ومريحة للعين.',
         price: 15,
         status: 'published',
-        previewUrl: '/assets/skins/uno-dark.png',
+        previewUrl: '',
         configJson: JSON.stringify({ theme: 'dark' }),
         createdBy: 'system'
       },
@@ -908,7 +888,7 @@ export const database = {
         description: 'رقعة خشبية كلاسيكية مع قطع محفورة بلون الماهوجني والعاج.',
         price: 30,
         status: 'published',
-        previewUrl: '/assets/skins/chess-wood.png',
+        previewUrl: '',
         configJson: JSON.stringify({ theme: 'wood', boardTexture: 'wood' }),
         createdBy: 'system'
       },
@@ -919,7 +899,7 @@ export const database = {
         description: 'رقعة شطرنج مستقبلية بظلال زرقاء وقطع كوانتم متوهجة.',
         price: 40,
         status: 'published',
-        previewUrl: '/assets/skins/chess-cyber.png',
+        previewUrl: '',
         configJson: JSON.stringify({ theme: 'cyber', glow: true }),
         createdBy: 'system'
       },
@@ -931,7 +911,7 @@ export const database = {
         description: 'أحجار دومينو عاجية بنقاط ذهبية عتيقة وإطار مصقول.',
         price: 20,
         status: 'published',
-        previewUrl: '/assets/skins/domino-gold.png',
+        previewUrl: '',
         configJson: JSON.stringify({ theme: 'gold', pipColor: 'gold' }),
         createdBy: 'system'
       },
@@ -942,7 +922,7 @@ export const database = {
         description: 'أحجار سوداء لامعة من حجر الأوبسيديان مع نقاط ساطعة باللون الأزرق الفيروزي.',
         price: 35,
         status: 'published',
-        previewUrl: '/assets/skins/domino-obsidian.png',
+        previewUrl: '',
         configJson: JSON.stringify({ theme: 'obsidian', pipColor: 'cyan' }),
         createdBy: 'system'
       }
@@ -952,141 +932,6 @@ export const database = {
       const existing = this.getSkinById(skin.id);
       if (!existing) {
         this.createSkin(skin);
-      }
-    }
-    this.seedDefaultEmotes();
-  },
-
-  // ==========================================
-  // Quick Emotes & Sound Packs System
-  // ==========================================
-  createEmote({ id, name, emoji, soundType = 'pop', price = 0, status = 'published', createdBy = 'system' }) {
-    const now = Date.now();
-    const emoteId = id || `emote_${now}_${Math.random().toString(36).slice(2, 7)}`;
-    db.prepare(`
-      INSERT INTO emotes (id, name, emoji, sound_type, price, status, created_by, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(emoteId, name, emoji, soundType, Math.max(0, parseInt(price, 10) || 0), status, createdBy, now);
-    return this.getEmoteById(emoteId);
-  },
-
-  getEmoteById(id) {
-    const r = db.prepare('SELECT * FROM emotes WHERE id = ?').get(id);
-    if (!r) return null;
-    return {
-      id: r.id,
-      name: r.name,
-      emoji: r.emoji,
-      soundType: r.sound_type,
-      price: r.price,
-      status: r.status,
-      createdBy: r.created_by,
-      createdAt: r.created_at
-    };
-  },
-
-  getAllEmotes({ status = null } = {}) {
-    let sql = 'SELECT * FROM emotes WHERE 1=1';
-    const params = [];
-    if (status) {
-      sql += ' AND status = ?';
-      params.push(status);
-    }
-    sql += ' ORDER BY price ASC, created_at DESC';
-    return db.prepare(sql).all(...params).map(r => ({
-      id: r.id,
-      name: r.name,
-      emoji: r.emoji,
-      soundType: r.sound_type,
-      price: r.price,
-      status: r.status,
-      createdBy: r.created_by,
-      createdAt: r.created_at
-    }));
-  },
-
-  updateEmote(id, { name, emoji, soundType, price, status } = {}) {
-    const updates = [];
-    const values = [];
-    if (name !== undefined) { updates.push('name = ?'); values.push(name); }
-    if (emoji !== undefined) { updates.push('emoji = ?'); values.push(emoji); }
-    if (soundType !== undefined) { updates.push('sound_type = ?'); values.push(soundType); }
-    if (price !== undefined) { updates.push('price = ?'); values.push(Math.max(0, parseInt(price, 10) || 0)); }
-    if (status !== undefined) { updates.push('status = ?'); values.push(status); }
-    if (updates.length === 0) return this.getEmoteById(id);
-    values.push(id);
-    db.prepare(`UPDATE emotes SET ${updates.join(', ')} WHERE id = ?`).run(...values);
-    return this.getEmoteById(id);
-  },
-
-  deleteEmote(id) {
-    db.prepare('DELETE FROM user_emotes WHERE emote_id = ?').run(id);
-    db.prepare('DELETE FROM emotes WHERE id = ?').run(id);
-  },
-
-  getUserOwnedEmoteIds(userId) {
-    if (!userId) return [];
-    return db.prepare('SELECT emote_id FROM user_emotes WHERE user_id = ?').all(userId).map(r => r.emote_id);
-  },
-
-  purchaseEmote(userId, emoteId) {
-    const user = this.findUserById(userId);
-    if (!user) throw new Error('المستخدم غير موجود');
-    if (user.isGuest) throw new Error('يجب تسجيل حساب لشراء التفاعلات من المتجر');
-
-    const emote = this.getEmoteById(emoteId);
-    if (!emote || emote.status !== 'published') throw new Error('التفاعل غير متوفر في المتجر');
-
-    const already = db.prepare('SELECT 1 FROM user_emotes WHERE user_id = ? AND emote_id = ?').get(userId, emoteId);
-    if (already) throw new Error('أنت تمتلك هذا التفاعل بالفعل');
-
-    const balance = this.getUserTotalScore(userId);
-    if (emote.price > 0 && balance < emote.price) {
-      throw new Error(`رصيد نقاطك غير كافٍ (المطلوب: ${emote.price}، رصيدك: ${balance})`);
-    }
-
-    const now = Date.now();
-    db.exec('BEGIN IMMEDIATE;');
-    try {
-      let newBalance = balance;
-      if (emote.price > 0) {
-        let needed = emote.price;
-        const statsRows = db.prepare('SELECT game, score FROM user_stats WHERE user_id = ? AND score > 0 ORDER BY score DESC').all(userId);
-        for (const row of statsRows) {
-          if (needed <= 0) break;
-          const deduct = Math.min(row.score, needed);
-          db.prepare('UPDATE user_stats SET score = score - ? WHERE user_id = ? AND game = ?').run(deduct, userId, row.game);
-          needed -= deduct;
-        }
-        newBalance = this.getUserTotalScore(userId);
-        const txId = `tx_emote_${now}_${Math.random().toString(36).slice(2, 8)}`;
-        db.prepare(`
-          INSERT INTO point_transactions (id, user_id, type, amount, balance_after, reason, reference_id, created_at)
-          VALUES (?, ?, 'debit', ?, ?, ?, ?, ?)
-        `).run(txId, userId, -emote.price, newBalance, `شراء تفاعل: ${emote.name}`, emoteId, now);
-      }
-      db.prepare(`
-        INSERT INTO user_emotes (user_id, emote_id, acquired_at, price_paid)
-        VALUES (?, ?, ?, ?)
-      `).run(userId, emoteId, now, emote.price);
-      db.exec('COMMIT;');
-      return { emote, newBalance };
-    } catch (err) {
-      db.exec('ROLLBACK;');
-      throw err;
-    }
-  },
-
-  seedDefaultEmotes() {
-    const defaults = [
-      { id: 'emote_clap', name: 'تصفيق (Clap)', emoji: '👏', soundType: 'clap', price: 0, status: 'published' },
-      { id: 'emote_laugh', name: 'ضحك (Haha)', emoji: '😂', soundType: 'laugh', price: 5, status: 'published' },
-      { id: 'emote_fire', name: 'نار وحماس (Fire)', emoji: '🔥', soundType: 'fire', price: 10, status: 'published' },
-      { id: 'emote_shock', name: 'صدمة (Whoa)', emoji: '😱', soundType: 'shock', price: 10, status: 'published' }
-    ];
-    for (const e of defaults) {
-      if (!this.getEmoteById(e.id)) {
-        this.createEmote({ ...e, createdBy: 'system' });
       }
     }
   },

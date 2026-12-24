@@ -180,54 +180,7 @@ export class SpyfallClient {
     const catName = this.categoryLabel(s.category);
 
     // 1. Secret Identity Card HTML
-    let secretCardHtml = '';
-    if (isSpec) {
-      secretCardHtml = `
-        <div class="spy-secret-card spy-card-spectator">
-          <div class="spy-card-icon">👁️</div>
-          <div class="spy-card-body">
-            <strong>${ar ? 'وضع المشاهدة (متفرج)' : 'Spectator Mode'}</strong>
-            <p>${ar ? 'الهويات والكلمة السرية مخفية حتى نهاية الجولة للحفاظ على النزاهة.' : 'Roles and secret topic are hidden until round reveal.'}</p>
-          </div>
-        </div>
-      `;
-    } else if (this.cardRevealed || isRevealedPhase) {
-      if (isSpy) {
-        secretCardHtml = `
-          <div class="spy-secret-card spy-card-spy ${isRevealedPhase ? '' : 'clickable'}" id="spy-secret-card-toggle" role="button" tabindex="0">
-            <div class="spy-card-icon">🕵️</div>
-            <div class="spy-card-body">
-              <div class="spy-role-tag spy-tag-crimson">${ar ? 'أنت الجاسوس! (برا السالفة)' : 'YOU ARE THE SPY!'}</div>
-              <p class="spy-secret-hint">${ar ? 'حاول معرفة الكلمة السرية من أسئلة الآخرين دون أن يكشفوك!' : 'Listen closely and figure out the secret word without getting caught!'}</p>
-            </div>
-            ${!isRevealedPhase ? `<span class="spy-hide-pill">🙈 ${ar ? 'إخفاء' : 'Hide'}</span>` : ''}
-          </div>
-        `;
-      } else {
-        secretCardHtml = `
-          <div class="spy-secret-card spy-card-citizen ${isRevealedPhase ? '' : 'clickable'}" id="spy-secret-card-toggle" role="button" tabindex="0">
-            <div class="spy-card-icon">${catIcon}</div>
-            <div class="spy-card-body">
-              <div class="spy-role-tag spy-tag-emerald">${ar ? 'أنت داخل السالفة (مواطن)' : 'YOU ARE IN THE LOOP'}</div>
-              <div class="spy-secret-word">${escapeHtml(this.itemLabel(s.secretItem))}</div>
-              <p class="spy-secret-hint">${ar ? 'اسأل بذكاء لكشف الجاسوس دون فضح الكلمة!' : 'Ask clever questions to expose the Spy without giving the word away!'}</p>
-            </div>
-            ${!isRevealedPhase ? `<span class="spy-hide-pill">🙈 ${ar ? 'إخفاء' : 'Hide'}</span>` : ''}
-          </div>
-        `;
-      }
-    } else {
-      secretCardHtml = `
-        <div class="spy-secret-card spy-card-locked clickable" id="spy-secret-card-toggle" role="button" tabindex="0">
-          <div class="spy-card-icon">🔒</div>
-          <div class="spy-card-body">
-            <strong>${ar ? 'بطاقتك السرية مخفية' : 'Your Secret Card is Hidden'}</strong>
-            <p>${ar ? 'اضغط هنا لكشف دورك والكلمة السرية (تأكد ألا يرى أحد شاشتك!)' : 'Tap here to reveal your role & secret word (protect your screen!)'}</p>
-          </div>
-          <span class="spy-reveal-pill">👁️ ${ar ? 'كشف' : 'Reveal'}</span>
-        </div>
-      `;
-    }
+    const secretCardHtml = this.buildSecretCardHtml(s);
 
     // 2. Main Interactive Phase Body (QUESTIONING / VOTING / REVEAL)
     let phasePanelHtml = '';
@@ -433,14 +386,14 @@ export class SpyfallClient {
               </button>
             ` : ''}
             ${(!isSpec && isSpy && (s.phase === 'QUESTIONING' || s.phase === 'VOTING')) ? `
-              <button type="button" id="spy-open-guess-btn" class="btn btn-sm btn-primary" style="background:#ef4444;">
+              <button type="button" id="spy-open-guess-btn" class="btn btn-sm btn-primary" style="background:#ef4444;${this.cardRevealed ? '' : 'display:none;'}">
                 🕵️ ${ar ? 'تخمين الكلمة' : 'Guess Word'}
               </button>
             ` : ''}
           </div>
         </div>
 
-        ${secretCardHtml}
+        <div id="spy-secret-card-slot">${secretCardHtml}</div>
         ${phasePanelHtml}
         ${topicsHtml}
         ${spyModalHtml}
@@ -463,33 +416,101 @@ export class SpyfallClient {
     }
   }
 
+  buildSecretCardHtml(s) {
+    const ar = this.isAr();
+    const isSpec = Boolean(s.isSpectator);
+    const isSpy = s.myRole === 'SPY';
+    const isRevealedPhase = s.phase === 'ROUND_END' || s.phase === 'FINISHED';
+    const catIcon = s.category?.icon || '🕵️';
+
+    if (isSpec) {
+      return `
+        <div class="spy-secret-card spy-card-spectator">
+          <div class="spy-card-icon">👁️</div>
+          <div class="spy-card-body">
+            <strong>${ar ? 'وضع المشاهدة (متفرج)' : 'Spectator Mode'}</strong>
+            <p>${ar ? 'الهويات والكلمة السرية مخفية حتى نهاية الجولة للحفاظ على النزاهة.' : 'Roles and secret topic are hidden until round reveal.'}</p>
+          </div>
+        </div>
+      `;
+    }
+    if (this.cardRevealed || isRevealedPhase) {
+      if (isSpy) {
+        return `
+          <div class="spy-secret-card spy-card-spy ${isRevealedPhase ? '' : 'clickable'}" id="spy-secret-card-toggle" role="button" tabindex="0">
+            <div class="spy-card-icon">🕵️</div>
+            <div class="spy-card-body">
+              <div class="spy-role-tag spy-tag-crimson">${ar ? 'أنت الجاسوس! (برا السالفة)' : 'YOU ARE THE SPY!'}</div>
+              <p class="spy-secret-hint">${ar ? 'حاول معرفة الكلمة السرية من أسئلة الآخرين دون أن يكشفوك!' : 'Listen closely and figure out the secret word without getting caught!'}</p>
+            </div>
+            ${!isRevealedPhase ? `<span class="spy-hide-pill">🙈 ${ar ? 'إخفاء' : 'Hide'}</span>` : ''}
+          </div>
+        `;
+      }
+      return `
+        <div class="spy-secret-card spy-card-citizen ${isRevealedPhase ? '' : 'clickable'}" id="spy-secret-card-toggle" role="button" tabindex="0">
+          <div class="spy-card-icon">${catIcon}</div>
+          <div class="spy-card-body">
+            <div class="spy-role-tag spy-tag-emerald">${ar ? 'أنت داخل السالفة (مواطن)' : 'YOU ARE IN THE LOOP'}</div>
+            <div class="spy-secret-word">${escapeHtml(this.itemLabel(s.secretItem))}</div>
+            <p class="spy-secret-hint">${ar ? 'اسأل بذكاء لكشف الجاسوس دون فضح الكلمة!' : 'Ask clever questions to expose the Spy without giving the word away!'}</p>
+          </div>
+          ${!isRevealedPhase ? `<span class="spy-hide-pill">🙈 ${ar ? 'إخفاء' : 'Hide'}</span>` : ''}
+        </div>
+      `;
+    }
+    return `
+      <div class="spy-secret-card spy-card-locked clickable" id="spy-secret-card-toggle" role="button" tabindex="0">
+        <div class="spy-card-icon">🔒</div>
+        <div class="spy-card-body">
+          <strong>${ar ? 'بطاقتك السرية مخفية' : 'Your Secret Card is Hidden'}</strong>
+          <p>${ar ? 'اضغط هنا لكشف دورك والكلمة السرية (تأكد ألا يرى أحد شاشتك!)' : 'Tap here to reveal your role & secret word (protect your screen!)'}</p>
+        </div>
+        <span class="spy-reveal-pill">👁️ ${ar ? 'كشف' : 'Reveal'}</span>
+      </div>
+    `;
+  }
+
+  bindSecretCardToggle() {
+    const secretCard = this.container.querySelector('#spy-secret-card-toggle');
+    if (!secretCard) return;
+    const toggle = () => {
+      this.cardRevealed = !this.cardRevealed;
+      sfx.click();
+      // Update only the secret card slot & Spy Guess button in-place (preserves input focus, typed drafts, and scroll)
+      const slot = this.container.querySelector('#spy-secret-card-slot');
+      if (slot && this.state) {
+        slot.innerHTML = this.buildSecretCardHtml(this.state);
+        this.bindSecretCardToggle();
+      }
+      const guessBtn = this.container.querySelector('#spy-open-guess-btn');
+      if (guessBtn) {
+        guessBtn.style.display = this.cardRevealed ? '' : 'none';
+      }
+    };
+    secretCard.addEventListener('click', toggle);
+    secretCard.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        toggle();
+      }
+    });
+  }
+
   bindDOMEvents() {
     const s = this.state;
     if (!s) return;
 
-    // Secret card reveal/hide toggle
-    const secretCard = this.container.querySelector('#spy-secret-card-toggle');
-    if (secretCard) {
-      const toggle = () => {
-        this.cardRevealed = !this.cardRevealed;
-        sfx.click();
-        this.render();
-      };
-      secretCard.addEventListener('click', toggle);
-      secretCard.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          toggle();
-        }
-      });
-    }
+    // Secret card reveal/hide toggle (in-place DOM update)
+    this.bindSecretCardToggle();
 
-    // Target selection pills
-    this.container.querySelectorAll('.spy-target-pill').forEach(btn => {
+    // Target selection pills (in-place class toggle — never rebuilds DOM or drops draft input!)
+    const targetPills = this.container.querySelectorAll('.spy-target-pill');
+    targetPills.forEach(btn => {
       btn.addEventListener('click', () => {
         this.selectedTargetId = btn.getAttribute('data-target-id');
+        targetPills.forEach(p => p.classList.toggle('active', p === btn));
         sfx.click();
-        this.render();
       });
     });
 

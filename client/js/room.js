@@ -29,6 +29,63 @@ window.addEventListener('unhandledrejection', (event) => {
   console.warn('[ROOM_UNHANDLED_REJECTION]', event.reason);
 });
 
+const CHAT_ENABLED_GAMES = new Set(['draw', 'spyfall']);
+let lastSidebarLayoutKey = '';
+
+function syncRoomSidebarVisibility(room) {
+  if (!room || !room.gameType) return;
+  const gameType = room.gameType;
+  const isWaiting = room.status === 'WAITING';
+  const layoutKey = `${gameType}:${isWaiting ? 'WAIT' : 'PLAY'}`;
+  if (lastSidebarLayoutKey === layoutKey) return;
+  lastSidebarLayoutKey = layoutKey;
+
+  const chatEnabled = CHAT_ENABLED_GAMES.has(gameType);
+  const hideEntireSidebar = !chatEnabled && !isWaiting;
+
+  const mainGrid = document.querySelector('.room-main-content');
+  const sidebar = document.querySelector('.room-sidebar');
+  const chatTabBtn = document.querySelector('.sidebar-tab-btn[data-tab="chat"]');
+  const playersTabBtn = document.querySelector('.sidebar-tab-btn[data-tab="players"]');
+  const chatPanel = document.getElementById('panel-chat');
+  const playersPanel = document.getElementById('panel-players');
+  const mobileBtn = document.getElementById('mobile-sidebar-toggle-btn');
+
+  if (mainGrid) mainGrid.classList.toggle('no-sidebar', hideEntireSidebar);
+
+  if (hideEntireSidebar) {
+    if (sidebar) sidebar.classList.remove('mobile-open');
+    if (mobileBtn) mobileBtn.style.display = 'none';
+    return;
+  }
+
+  if (mobileBtn) mobileBtn.style.display = '';
+
+  if (!chatEnabled) {
+    if (chatTabBtn) {
+      chatTabBtn.style.display = 'none';
+      chatTabBtn.classList.remove('active');
+    }
+    if (chatPanel) {
+      chatPanel.style.display = 'none';
+      chatPanel.classList.remove('active');
+    }
+    if (playersTabBtn) playersTabBtn.classList.add('active');
+    if (playersPanel) playersPanel.classList.add('active');
+    if (mobileBtn) {
+      mobileBtn.title = i18n.getLanguage() === 'ar' ? 'اللاعبون' : 'Players';
+      mobileBtn.innerHTML = '👥 <span class="sidebar-unread-indicator"></span>';
+    }
+  } else {
+    if (chatTabBtn) chatTabBtn.style.display = '';
+    if (chatPanel) chatPanel.style.display = '';
+    if (mobileBtn) {
+      mobileBtn.title = i18n.getLanguage() === 'ar' ? 'المحادثة واللاعبون' : 'Chat & Players';
+      mobileBtn.innerHTML = '💬 <span class="sidebar-unread-indicator"></span>';
+    }
+  }
+}
+
 let currentRoomData = null;
 let currentGameData = null;
 let currentGameClient = null;
@@ -335,16 +392,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     appendChatMessage(chatObj);
   });
 
-  socket.on(SOCKET_EVENTS.EMOTE_BROADCAST, (em) => {
-    if (!em) return;
-    sfx.playEmote(em.soundType || 'pop');
-    const toast = document.createElement('div');
-    toast.className = 'emote-float-toast';
-    toast.innerHTML = `<span style="font-size:1.5rem;">${escapeHtml(em.emoji)}</span><span>${escapeHtml(em.username)}</span>`;
-    document.body.appendChild(toast);
-    setTimeout(() => toast.remove(), 2300);
-  });
-
   socket.on(SOCKET_EVENTS.ROOM_CLOSED, (payload) => {
     const isAr = i18n.getLanguage() === 'ar';
     const msg = isAr ? (payload?.reason || 'تم إغلاق الغرفة') : (payload?.reasonEn || 'Room has been closed');
@@ -402,29 +449,6 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   const asSpectator = urlParams.get('spectate') === '1';
   socket.emit(SOCKET_EVENTS.JOIN_ROOM, { roomId, code: roomCode, asSpectator });
-
-  // Load Quick Emotes Bar (owned + free emotes)
-  (async () => {
-    try {
-      const emotes = await api.getStoreEmotes();
-      const usable = emotes.filter(e => e.isOwned || e.price === 0);
-      const bar = document.getElementById('quick-emotes-bar');
-      if (bar && usable.length > 0) {
-        bar.style.display = 'flex';
-        bar.innerHTML = usable.map(e => `
-          <button type="button" class="quick-emote-btn" data-emote-id="${e.id}" title="${escapeHtml(e.name)}">${escapeHtml(e.emoji)}</button>
-        `).join('');
-        bar.querySelectorAll('.quick-emote-btn').forEach(btn => {
-          btn.addEventListener('click', () => {
-            const targetRoomId = currentRoomData?.id || roomId;
-            if (targetRoomId) {
-              socket.emit(SOCKET_EVENTS.ROOM_EMOTE, { roomId: targetRoomId, emoteId: btn.getAttribute('data-emote-id') });
-            }
-          });
-        });
-      }
-    } catch (e) {}
-  })();
 
   // Invite Friend Button & Modal (hidden for guest accounts)
   const inviteBtnEl = document.getElementById('invite-friend-room-btn');
@@ -550,7 +574,8 @@ function handleRoomState(data) {
   }
 
 
-  // Update Room Header
+  // Update Room Header & Sidebar Visibility (hide sidebar during gameplay for non-chat games)
+  syncRoomSidebarVisibility(room);
   updateRoomHeader(room, amHost);
 
   // Update Players Sidebar
@@ -945,51 +970,94 @@ function showGameOverOverlay(room, game, isHost, myId) {
     `;
   }
 
+  const isZombieWipe = room.gameType === 'zombie' && (reason === 'SQUAD_WIPED' || reason === 'ALL_DISCONNECTED');
+
+  const formatEndReason = (raw) => {
+    if (!raw) return '';
+    const map = {
+      SQUAD_WIPED: isAr ? 'سقط جميع أفراد الفريق أمام الزومبي' : 'Squad wiped out by zombies',
+      ALL_DISCONNECTED: isAr ? 'انقطع اتصال جميع اللاعبين' : 'All players disconnected',
+      VOTE_TIE: isAr ? 'تعادل في الأصوات — لم يُكشف الجاسوس' : 'Tie vote — the Spy escaped',
+      SPY_CAUGHT: isAr ? 'تم كشف الجاسوس بالتصويت!' : 'The Spy was caught by vote!',
+      SPY_ESCAPED: isAr ? 'صوّت اللاعبون لشخص بريء وفاز الجاسوس!' : 'Citizens voted out an innocent — Spy wins!',
+      SPY_GUESSED: isAr ? 'نجح الجاسوس في تخمين الكلمة السرية!' : 'The Spy guessed the secret topic!',
+      SPY_WRONG_GUESS: isAr ? 'أخطأ الجاسوس في تخمين الكلمة السرية!' : 'The Spy guessed wrong!',
+      CHECKMATE: isAr ? 'كش مات!' : 'Checkmate!',
+      STALEMATE: isAr ? 'تعادل بالردب (Stalemate)' : 'Draw by Stalemate',
+      INSUFFICIENT_MATERIAL: isAr ? 'تعادل لنقص المادة الكافية' : 'Draw by Insufficient Material',
+      FIFTY_MOVE_RULE: isAr ? 'تعادل بقاعدة الـ 50 نقلة' : 'Draw by 50-Move Rule',
+      THREEFOLD_REPETITION: isAr ? 'تعادل بالتكرار الثلاثي' : 'Draw by Threefold Repetition',
+      MUTUAL_DRAW: isAr ? 'اتفاق متبادل على التعادل' : 'Draw by Mutual Agreement',
+      DRAW_AGREED: isAr ? 'اتفاق متبادل على التعادل' : 'Draw by Mutual Agreement',
+      RESIGNATION: isAr ? 'استسلام الخصم' : 'Opponent Resigned',
+      RESIGN: isAr ? 'استسلام' : 'Resignation',
+      TIMEOUT: isAr ? 'انتهاء الوقت' : 'Time Expired',
+      FORFEIT: isAr ? 'انسحاب / انقطاع الاتصال' : 'Forfeit / Disconnect',
+      FLEET_SUNK: isAr ? 'تم إغراق كامل أسطول العدو!' : 'Entire enemy fleet sunk!',
+      EMPTY_HAND: isAr ? 'نفاد الأوراق / الأحجار' : 'Hand emptied',
+      BLOCKED: isAr ? 'إغلاق اللعبة (أقل مجموع نقاط)' : 'Blocked game (lowest pip total)',
+      ALL_ROUNDS_COMPLETED: isAr ? 'اكتملت جميع الجولات' : 'All rounds completed'
+    };
+    return map[String(raw).toUpperCase()] || raw;
+  };
+  const localizedReason = formatEndReason(reason);
+
   let statusHeader = '';
   let statusBanner = '';
 
-  if (isDraw) {
+  if (isZombieWipe) {
+    statusHeader = `
+      <div class="winner-celebration-emoji">💀</div>
+      <h2 class="winner-title" style="color: #ef4444;">${isAr ? 'انتهت جولة النجاة (GAME OVER)' : 'SURVIVAL ENDED (GAME OVER)'}</h2>
+    `;
+    statusBanner = `
+      <div class="winner-announcement-box" style="background: rgba(239, 68, 68, 0.15); border: 1px solid #ef4444;">
+        <p class="winner-banner-text" style="color: #f87171;">☠️ ${isAr ? 'سقط الفريق! تم احتساب ترتيب القتلات ونقاط المكافأة.' : 'Squad wiped! Kill standings and rewards calculated.'}</p>
+        ${winner ? `<p style="font-size: 0.95rem; color: #fbbf24; font-weight: 700; margin: 0.25rem 0;">🏆 ${isAr ? 'الأكثر قتلاً:' : 'Top Killer:'} ${escapeHtml(winner)}</p>` : ''}
+      </div>
+    `;
+  } else if (isDraw) {
     statusHeader = `
       <div class="winner-celebration-emoji">🤝</div>
-      <h2 class="winner-title" style="color: #f59e0b;">انتهت المباراة بالتعادل (DRAW)</h2>
+      <h2 class="winner-title" style="color: #f59e0b;">${isAr ? 'انتهت المباراة بالتعادل (DRAW)' : 'Match Ended in a Draw'}</h2>
     `;
     statusBanner = `
       <div class="winner-announcement-box" style="background: rgba(245, 158, 11, 0.15); border: 1px solid #f59e0b;">
-        <p class="winner-banner-text" style="color: #f59e0b;">تعادل الفريقان / اللاعبان</p>
+        <p class="winner-banner-text" style="color: #f59e0b;">${isAr ? 'تعادل الفريقان / اللاعبان' : 'Both sides tied'}</p>
       </div>
     `;
   } else if (amWinner) {
     statusHeader = `
       <div class="winner-celebration-emoji">🎉</div>
-      <h2 class="winner-title" style="color: #10b981;">مبروك! لقد فزت بالمباراة! (VICTORY)</h2>
+      <h2 class="winner-title" style="color: #10b981;">${isAr ? 'مبروك! لقد فزت بالمباراة! (VICTORY)' : 'Congratulations! You Won! (VICTORY)'}</h2>
     `;
     statusBanner = `
       <div class="winner-announcement-box" style="background: rgba(16, 185, 129, 0.15); border: 1px solid #10b981;">
-        <p class="winner-banner-text" style="color: #10b981;">🏆 أنت الفائز باللقاء!</p>
-        ${loser ? `<p style="font-size: 0.95rem; color: var(--text-muted); margin: 0.2rem 0;">الخاسر: ${escapeHtml(loser)}</p>` : ''}
+        <p class="winner-banner-text" style="color: #10b981;">🏆 ${isAr ? 'أنت الفائز باللقاء!' : 'You won the match!'}</p>
+        ${loser ? `<p style="font-size: 0.95rem; color: var(--text-muted); margin: 0.2rem 0;">${isAr ? 'الخاسر:' : 'Loser:'} ${escapeHtml(loser)}</p>` : ''}
       </div>
     `;
   } else if (amLoser) {
     statusHeader = `
       <div class="winner-celebration-emoji">💔</div>
-      <h2 class="winner-title" style="color: #ef4444;">حظاً أوفر في المرة القادمة (DEFEAT)</h2>
+      <h2 class="winner-title" style="color: #ef4444;">${isAr ? 'حظاً أوفر في المرة القادمة (DEFEAT)' : 'Better Luck Next Time (DEFEAT)'}</h2>
     `;
     statusBanner = `
       <div class="winner-announcement-box" style="background: rgba(239, 68, 68, 0.15); border: 1px solid #ef4444;">
-        <p class="winner-banner-text" style="color: #ef4444;">خسارة المباراة</p>
-        ${winner ? `<p style="font-size: 1rem; color: #10b981; font-weight: 700; margin: 0.2rem 0;">الفائز: ${escapeHtml(winner)}</p>` : ''}
+        <p class="winner-banner-text" style="color: #ef4444;">${isAr ? 'خسارة المباراة' : 'Match Defeat'}</p>
+        ${winner ? `<p style="font-size: 1rem; color: #10b981; font-weight: 700; margin: 0.2rem 0;">${isAr ? 'الفائز:' : 'Winner:'} ${escapeHtml(winner)}</p>` : ''}
       </div>
     `;
   } else {
     // Spectator view
     statusHeader = `
       <div class="winner-celebration-emoji">🏆</div>
-      <h2 class="winner-title">نهاية المباراة (GAME OVER)</h2>
+      <h2 class="winner-title">${isAr ? 'نهاية المباراة (GAME OVER)' : 'Game Over'}</h2>
     `;
     statusBanner = `
       <div class="winner-announcement-box" style="background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12);">
-        ${winner ? `<p class="winner-banner-text" style="color: #10b981;">🏆 الفائز: ${escapeHtml(winner)}</p>` : ''}
-        ${loser ? `<p style="font-size: 1rem; font-weight: 600; color: #f87171; margin: 0.2rem 0;">الخاسر: ${escapeHtml(loser)}</p>` : ''}
+        ${winner ? `<p class="winner-banner-text" style="color: #10b981;">🏆 ${isAr ? 'الفائز:' : 'Winner:'} ${escapeHtml(winner)}</p>` : ''}
+        ${loser ? `<p style="font-size: 1rem; font-weight: 600; color: #f87171; margin: 0.2rem 0;">${isAr ? 'الخاسر:' : 'Loser:'} ${escapeHtml(loser)}</p>` : ''}
       </div>
     `;
   }
@@ -1000,10 +1068,10 @@ function showGameOverOverlay(room, game, isHost, myId) {
         ${statusHeader}
         ${statusBanner}
 
-        ${reason ? `
+        ${localizedReason ? `
           <div class="winner-reason-badge">
-            <span style="color: var(--text-muted);">سبب النهاية: </span>
-            <strong style="color: var(--text-color); margin-inline-start: 4px;">${escapeHtml(reason)}</strong>
+            <span style="color: var(--text-muted);">${isAr ? 'سبب النهاية: ' : 'Reason: '}</span>
+            <strong style="color: var(--text-color); margin-inline-start: 4px;">${escapeHtml(localizedReason)}</strong>
           </div>
         ` : ''}
 
@@ -1115,6 +1183,7 @@ function updatePlayersSidebar(players, hostId) {
 }
 
 function appendChatMessage(chatObj) {
+  if (currentRoomData && !CHAT_ENABLED_GAMES.has(currentRoomData.gameType)) return;
   const container = document.getElementById('chat-messages-scroll');
   if (!container) return;
 
@@ -1197,16 +1266,14 @@ function setupRoomDomListeners() {
     });
   }
 
-  // Cleanup on page unload
+  // Cleanup local client resources on page unload WITHOUT emitting LEAVE_ROOM
+  // so refreshing the tab preserves the server's reconnection grace window!
   window.addEventListener('beforeunload', () => {
     if (currentGameClient && typeof currentGameClient.destroy === 'function') {
       try { currentGameClient.destroy(); } catch (err) {}
     }
     if (roomLoadTimeout) {
       clearTimeout(roomLoadTimeout);
-    }
-    if (currentRoomData?.id) {
-      socket.leaveRoom(currentRoomData.id);
     }
   });
 
@@ -1216,8 +1283,9 @@ function setupRoomDomListeners() {
   if (chatForm && chatInput) {
     chatForm.addEventListener('submit', (e) => {
       e.preventDefault();
+      if (!currentRoomData || !CHAT_ENABLED_GAMES.has(currentRoomData.gameType)) return;
       const text = chatInput.value.trim();
-      if (text && currentRoomData) {
+      if (text) {
         socket.sendChatMessage(text, currentRoomData.id);
         chatInput.value = '';
       }

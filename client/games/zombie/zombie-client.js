@@ -27,6 +27,8 @@ export class ZombieClient {
 
     // Local VFX & Input State
     this.keys = new Set();
+    this.joy = { active: false, pointerId: null, x: 0, y: 0 };
+    this.forceJoystick = false;
     this.mouseScreen = { x: 400, y: 300 };
     this.mouseDown = false;
     this.autoAim = true;
@@ -146,6 +148,7 @@ export class ZombieClient {
           <span class="zs-pill" id="zs-wep-pill" style="color:#38bdf8;" dir="ltr">🔫 1/4 | ⚡ 0/7</span>
           <button type="button" class="zs-btn active" id="zs-autoaim-btn">🎯 ${ar ? 'تصويب تلقائي: ON' : 'Auto-Aim: ON'}</button>
           <button type="button" class="zs-btn" id="zs-light-btn">🔦 ${ar ? 'إضاءة ليلية: ON' : 'Night: ON'}</button>
+          <button type="button" class="zs-btn" id="zs-joy-btn" title="${ar ? 'عجلة التحرك' : 'Virtual Joystick'}">🕹️</button>
           <button type="button" class="zs-btn" id="zs-sound-btn">🔊</button>
         </div>
 
@@ -176,14 +179,15 @@ export class ZombieClient {
           <div class="zs-upg-cards" id="zs-upg-cards"></div>
         </div>
 
-        <!-- Compact Mobile Touch D-Pad (visible only on coarse pointer / narrow screens) -->
-        <div class="zs-touch-pad" id="zs-touch-pad" dir="ltr">
-          <button type="button" class="zs-pad-btn" data-dir="up">▲</button>
-          <div class="zs-pad-mid">
-            <button type="button" class="zs-pad-btn" data-dir="left">◀</button>
-            <button type="button" class="zs-pad-btn" data-dir="right">▶</button>
+        <!-- 360° Virtual Movement Joystick Wheel (Mobile / Touch / Toggleable) -->
+        <div class="zs-joystick-zone" id="zs-joystick-zone" dir="ltr" aria-label="Movement Joystick">
+          <div class="zs-joystick-base" id="zs-joystick-base">
+            <span class="zs-joy-arrow up">▲</span>
+            <span class="zs-joy-arrow down">▼</span>
+            <span class="zs-joy-arrow left">◀</span>
+            <span class="zs-joy-arrow right">▶</span>
+            <div class="zs-joystick-knob" id="zs-joystick-knob"></div>
           </div>
-          <button type="button" class="zs-pad-btn" data-dir="down">▼</button>
         </div>
       </div>
     `;
@@ -356,18 +360,72 @@ export class ZombieClient {
     this.canvas.addEventListener('pointerdown', this._onPointerDown);
     window.addEventListener('pointerup', this._onPointerUp);
 
-    // Touch D-Pad buttons
-    const dirMap = { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD' };
-    this.container.querySelectorAll('.zs-pad-btn').forEach(btn => {
-      const code = dirMap[btn.getAttribute('data-dir')];
-      if (!code) return;
-      btn.addEventListener('pointerdown', (e) => { e.preventDefault(); this.keys.add(code); });
-      btn.addEventListener('pointerup', () => this.keys.delete(code));
-      btn.addEventListener('pointerleave', () => this.keys.delete(code));
-      btn.addEventListener('pointercancel', () => this.keys.delete(code));
-    });
+    // 360° Virtual Movement Joystick Wheel (Multi-touch safe via pointer capture)
+    const joyZone = this.container.querySelector('#zs-joystick-zone');
+    const joyBase = this.container.querySelector('#zs-joystick-base');
+    const joyKnob = this.container.querySelector('#zs-joystick-knob');
+    const updateJoyFromPoint = (clientX, clientY) => {
+      if (!joyBase || !joyKnob) return;
+      const rect = joyBase.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const maxR = Math.max(24, rect.width * 0.36);
+      const dx = clientX - cx;
+      const dy = clientY - cy;
+      const dist = Math.hypot(dx, dy);
+      const clamped = Math.min(dist, maxR);
+      const ang = Math.atan2(dy, dx);
+      const kx = Math.cos(ang) * clamped;
+      const ky = Math.sin(ang) * clamped;
+      joyKnob.style.transform = `translate3d(${kx.toFixed(1)}px, ${ky.toFixed(1)}px, 0)`;
+
+      const norm = clamped / maxR;
+      if (norm < 0.12) {
+        this.joy.x = 0;
+        this.joy.y = 0;
+      } else {
+        this.joy.x = Number((Math.cos(ang) * norm).toFixed(3));
+        this.joy.y = Number((Math.sin(ang) * norm).toFixed(3));
+      }
+    };
+    const resetJoy = () => {
+      this.joy.active = false;
+      this.joy.pointerId = null;
+      this.joy.x = 0;
+      this.joy.y = 0;
+      if (joyKnob) joyKnob.style.transform = 'translate3d(0, 0, 0)';
+      if (joyBase) joyBase.classList.remove('active');
+    };
+    if (joyZone && joyBase) {
+      joyZone.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        this.joy.active = true;
+        this.joy.pointerId = e.pointerId;
+        joyBase.classList.add('active');
+        try { joyZone.setPointerCapture(e.pointerId); } catch {}
+        updateJoyFromPoint(e.clientX, e.clientY);
+      });
+      joyZone.addEventListener('pointermove', (e) => {
+        if (!this.joy.active || e.pointerId !== this.joy.pointerId) return;
+        e.preventDefault();
+        updateJoyFromPoint(e.clientX, e.clientY);
+      });
+      const endJoy = (e) => {
+        if (!this.joy.active || e.pointerId !== this.joy.pointerId) return;
+        resetJoy();
+      };
+      joyZone.addEventListener('pointerup', endJoy);
+      joyZone.addEventListener('pointercancel', endJoy);
+      joyZone.addEventListener('lostpointercapture', () => { if (this.joy.active) resetJoy(); });
+    }
 
     // Top HUD buttons
+    this.container.querySelector('#zs-joy-btn')?.addEventListener('click', (e) => {
+      this.forceJoystick = !this.forceJoystick;
+      e.currentTarget.classList.toggle('active', this.forceJoystick);
+      if (joyZone) joyZone.classList.toggle('force-visible', this.forceJoystick);
+    });
     this.container.querySelector('#zs-autoaim-btn')?.addEventListener('click', (e) => {
       this.autoAim = !this.autoAim;
       e.target.classList.toggle('active', this.autoAim);
@@ -404,6 +462,10 @@ export class ZombieClient {
       if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) my += 1;
       if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) mx -= 1;
       if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) mx += 1;
+      if (this.joy.active && (this.joy.x !== 0 || this.joy.y !== 0)) {
+        mx = this.joy.x;
+        my = this.joy.y;
+      }
 
       const me = this.frame?.players?.find(p => p.id === this.state.myPlayerId);
       let aimAngle = 0;
@@ -934,9 +996,13 @@ export class ZombieClient {
       ctx.fillStyle = vg; ctx.fillRect(0, 0, vw, vh);
     }
 
-    // Tactical Minimap (shifts cleanly above live upgrade dock when active)
+    // Tactical Minimap (places bottom-right when joystick wheel is visible so they never overlap)
     const upgradeDockVisible = Boolean(this.container?.querySelector('#zs-upgrade-dock')?.style.display === 'block');
-    const mw = 128, mh = 96, mx = 10, my = vh - mh - (upgradeDockVisible ? 142 : 10);
+    const isMobileHud = vw <= 900 || vh <= 500 || this.forceJoystick;
+    const mw = vw <= 600 ? 92 : 124;
+    const mh = vw <= 600 ? 68 : 92;
+    const mx = isMobileHud ? (vw - mw - 10) : 10;
+    const my = isMobileHud ? (vh - mh - 10) : (vh - mh - (upgradeDockVisible ? 142 : 10));
     ctx.fillStyle = 'rgba(8,12,18,0.82)'; ctx.fillRect(mx, my, mw, mh);
     ctx.strokeStyle = 'rgba(217,119,6,0.55)'; ctx.lineWidth = 1.5; ctx.strokeRect(mx, my, mw, mh);
     ctx.fillStyle = 'rgba(100,116,139,0.55)';

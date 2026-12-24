@@ -1000,13 +1000,21 @@ export function setupSocketServer(httpServer) {
       }
     });
 
-    // Per-socket rate limits for chat & emotes
+    // Per-socket rate limits for chat
     let chatTimestamps = [];
-    let lastEmoteAt = 0;
+    const CHAT_ENABLED_GAMES = new Set(['draw', 'spyfall']);
 
-    // Chat Message (rate-limited: max 5 messages per 5s)
+    // Chat Message (rate-limited: max 5 messages per 5s; allowed ONLY in draw & spyfall)
     socket.on(SOCKET_EVENTS.CHAT_MESSAGE, ({ roomId, message }) => {
       try {
+        const room = rooms.getRoomById(roomId || socketRoomMap.get(socket.id));
+        if (!room || !CHAT_ENABLED_GAMES.has(room.gameType)) {
+          return socket.emit(SOCKET_EVENTS.ERROR, {
+            messageEn: 'Chat is disabled for this game.',
+            messageAr: 'المحادثة غير متاحة في هذه اللعبة.'
+          });
+        }
+
         const now = Date.now();
         chatTimestamps = chatTimestamps.filter(ts => now - ts < 5000);
         if (chatTimestamps.length >= 5) {
@@ -1021,8 +1029,7 @@ export function setupSocketServer(httpServer) {
         if (!cleanMessage) return;
 
         // Draw & Guess live guessing intercept!
-        const room = rooms.getRoomById(roomId);
-        if (room && room.gameType === 'draw' && room.status === 'PLAYING' && room.gameInstance && typeof room.gameInstance.evaluateGuess === 'function') {
+        if (room.gameType === 'draw' && room.status === 'PLAYING' && room.gameInstance && typeof room.gameInstance.evaluateGuess === 'function') {
           const guessRes = room.gameInstance.evaluateGuess(user.id, cleanMessage);
           if (guessRes.status === 'CORRECT') {
             io.to(`room:${roomId}`).emit(SOCKET_EVENTS.CHAT_BROADCAST, {
@@ -1140,43 +1147,6 @@ export function setupSocketServer(httpServer) {
         if (!room || room.gameType !== 'zombie' || !room.gameInstance) return;
         room.gameInstance.handleInput(user.id, payload);
       } catch {}
-    });
-
-    // Quick Emote Broadcast (rate-limited & ownership verified)
-    socket.on(SOCKET_EVENTS.ROOM_EMOTE, ({ roomId, emoteId }) => {
-      try {
-        const now = Date.now();
-        if (now - lastEmoteAt < 1200) return;
-        lastEmoteAt = now;
-
-        const targetRoomId = roomId || socketRoomMap.get(socket.id);
-        if (!targetRoomId) return;
-
-        const emote = database.getEmoteById(emoteId);
-        if (!emote || emote.status !== 'published') return;
-
-        if (emote.price > 0) {
-          const owned = database.getUserOwnedEmoteIds(user.id);
-          if (!owned.includes(emote.id)) {
-            return socket.emit(SOCKET_EVENTS.ERROR, {
-              messageEn: 'You need to purchase this emote from the Store first.',
-              messageAr: 'يجب شراء هذا التفاعل من المتجر أولاً.'
-            });
-          }
-        }
-
-        io.to(`room:${targetRoomId}`).emit(SOCKET_EVENTS.EMOTE_BROADCAST, {
-          userId: user.id,
-          username: user.username,
-          emoteId: emote.id,
-          emoji: emote.emoji,
-          name: emote.name,
-          soundType: emote.soundType,
-          timestamp: now
-        });
-      } catch (err) {
-        // ignore emote error
-      }
     });
 
     // Reconnection Request

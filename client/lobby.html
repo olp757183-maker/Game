@@ -147,9 +147,9 @@
     <section id="lobby-friends-section" style="margin-top: 2rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 1.25rem;">
       <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 1rem;">
         <h3 style="font-size: 1.15rem; font-weight: 800; margin: 0;" data-i18n="friendsSectionTitle">👥 الأصدقاء</h3>
-        <form id="add-friend-form" style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
-          <input type="text" id="add-friend-username" class="form-control" style="max-width: 220px;" aria-label="Friend username" data-i18n-placeholder="addFriendPlaceholder" placeholder="أدخل اسم المستخدم لإضافة صديق...">
-          <button type="submit" class="btn btn-sm btn-primary" data-i18n="addFriendBtn">➕ إضافة</button>
+        <form id="add-friend-form" style="display: flex; gap: 0.5rem; flex: 1 1 280px; max-width: 400px; align-items: center;">
+          <input type="text" id="add-friend-username" class="form-control" style="flex: 1; min-width: 0;" aria-label="Friend username" data-i18n-placeholder="addFriendPlaceholder" placeholder="أدخل اسم المستخدم لإضافة صديق...">
+          <button type="submit" class="btn btn-sm btn-primary" style="flex-shrink: 0; white-space: nowrap;" data-i18n="addFriendBtn">➕ إضافة</button>
         </form>
       </div>
       <div id="pending-friend-requests" style="margin-bottom: 0.75rem;"></div>
@@ -249,7 +249,7 @@
   </div>
 
   <footer class="site-footer">
-    <p>© 2026 Classic Games Online</p>
+    <p data-i18n="footerShort">© 2026 Classic Games Online</p>
   </footer>
 
   <script src="/socket.io/socket.io.js"></script>

@@ -186,7 +186,7 @@ class UIManager {
             <div class="avatar-badge ${avatarClass}" ${avatarStyle}></div>
             <span class="user-name">${escapeHtml(user.username)}</span>
             ${isAdmin ? `<span class="badge ${user.role === 'super_admin' ? 'badge-primary' : 'badge-info'}" style="font-size: 0.72rem;">${user.role === 'super_admin' ? '👑 Super Admin' : '🛡️ Admin'}</span>` : ''}
-            ${user.isGuest ? '<span class="badge badge-guest">Guest</span>' : ''}
+            ${user.isGuest ? `<span class="badge badge-guest">${i18n.t('guestRoleBadge', 'ضيف')}</span>` : ''}
           </div>
           <button id="logout-btn" class="btn btn-sm btn-outline desktop-only-btn" data-i18n="navLogout">${i18n.t('navLogout')}</button>
         `;
@@ -264,6 +264,9 @@ class UIManager {
         const isOpen = navLinks.classList.toggle('mobile-nav-open');
         mobileMenuToggle.textContent = isOpen ? '✕' : '☰';
         mobileMenuToggle.setAttribute('aria-expanded', isOpen);
+        if (isOpen && window.scrollY > 40) {
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
       });
 
       // Close mobile menu on nav link click

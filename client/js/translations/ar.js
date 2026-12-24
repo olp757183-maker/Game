@@ -16,14 +16,14 @@ export const ar = {
 
   // Home Page
   heroTitle: "ألعاب كلاسيكية — العب مع أصدقائك",
-  heroSubtitle: "منصة جماعية في الوقت الفعلي لألعاب أونو، شطرنج، ودومينو مباشرة من متصفحك.",
+  heroSubtitle: "منصة جماعية في الوقت الفعلي تضم 7 ألعاب: أونو، شطرنج، دومينو، رسم وتخمين، معركة السفن 3D، الجاسوس، والمنطقة الميتة.",
   playNow: "العب الآن",
   createRoom: "إنشاء غرفة",
   joinRoom: "الانضمام لغرفة",
   featuredGames: "الألعاب المتاحة",
   howItWorks: "كيف تبدأ اللعب؟",
   step1Title: "1. اختر اللعبة",
-  step1Desc: "اختر أونو، شطرنج، أو دومينو.",
+  step1Desc: "اختر من بين 7 ألعاب ممتعة: أونو، شطرنج، دومينو، رسم وتخمين، السفن 3D، الجاسوس، أو الزومبي.",
   step2Title: "2. أنشئ غرفة",
   step2Desc: "خصص القوانين ووقت الدور ومستوى الخصوصية.",
   step3Title: "3. شارك الكود",
@@ -273,14 +273,13 @@ export const ar = {
   profileConfirmNewPasswordLabel: "تأكيد كلمة المرور الجديدة:",
   profileUpdatePasswordBtn: "🔒 تحديث كلمة المرور",
 
-  // Emotes, Friends, Spectator & Admin Rooms
-  storeFilterEmotes: "🎭 التفاعلات",
+  // Friends, Spectator & Admin Rooms
+  dominoBoneyard: "المخزن",
   shareRoomBtn: "مشاركة",
   roomWelcomeMsg: "📢 مرحبًا بك في الغرفة!",
   inviteFriendBtn: "دعوة صديق",
   friendsSectionTitle: "👥 الأصدقاء",
   addFriendPlaceholder: "أدخل اسم المستخدم لإضافة صديق...",
   addFriendBtn: "➕ إضافة",
-  adminTabRooms: "الغرف النشطة",
-  adminTabEmotes: "التفاعلات (Emotes)"
+  adminTabRooms: "الغرف النشطة"
 };

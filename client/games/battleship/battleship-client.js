@@ -156,13 +156,23 @@ export class BattleshipClient {
     this.rafId = null;
     this.destroyed = false;
 
-    // Camera state
+    // Camera state (supports smooth mobile focus presets, touch orbit, & pinch zoom)
     this.camYaw = 0.0;
     this.camPitch = 0.72;
     this.camDist = 38;
+    this.desiredCamDist = 38;
+    this.camTargetX = 0.0;
+    this.desiredTargetX = 0.0;
+    this.camFocus = 'all';
+    this.lastPhaseAutoFramed = null;
     this.isOrbiting = false;
     this.lastMX = 0;
     this.lastMY = 0;
+    this.activePointers = new Map();
+    this.touchStartPt = null;
+    this.touchDidDrag = false;
+    this.pinchStartDist = null;
+    this.pinchStartCamDist = 38;
     this.currentViewProj = M4.ident();
     this.currentEye = [0, 26, 30];
 
@@ -246,6 +256,11 @@ export class BattleshipClient {
           <span id="bs-timer-pill" class="bs-timer-pill" dir="ltr" style="display:none;">⏱ <span id="bs-timer-val">45</span>s</span>
           <span id="bs-coord-badge" class="bs-coord-badge" dir="ltr">--</span>
           <span id="bs-fleet-status" class="bs-fleet-status">${ar ? 'أسطولك: 0/5 | العدو: 5/5' : 'Yours: 0/5 | Enemy: 5/5'}</span>
+          <div class="bs-cam-presets" id="bs-cam-presets">
+            <button type="button" id="bs-cam-my" class="bs-cam-pill" data-focus="my">${ar ? '🔵 أسطولي' : '🔵 Mine'}</button>
+            <button type="button" id="bs-cam-all" class="bs-cam-pill active" data-focus="all">${ar ? '🌐 الكل' : '🌐 Both'}</button>
+            <button type="button" id="bs-cam-enemy" class="bs-cam-pill" data-focus="enemy">${ar ? '🔴 العدو' : '🔴 Enemy'}</button>
+          </div>
           <div class="bs-top-actions">
             <button type="button" id="bs-cam-reset-btn" class="bs-icon-btn" title="${ar ? 'ضبط الكاميرا' : 'Reset Camera'}">🎥</button>
             <button type="button" id="bs-sound-btn" class="bs-icon-btn" title="${ar ? 'الصوت' : 'Sound'}">🔊</button>
@@ -315,7 +330,40 @@ export class BattleshipClient {
     this.resignBtn = this.container.querySelector('#bs-resign-btn');
     this.camResetBtn = this.container.querySelector('#bs-cam-reset-btn');
     this.soundBtn = this.container.querySelector('#bs-sound-btn');
+    this.camMyBtn = this.container.querySelector('#bs-cam-my');
+    this.camAllBtn = this.container.querySelector('#bs-cam-all');
+    this.camEnemyBtn = this.container.querySelector('#bs-cam-enemy');
     this.bannerEl = this.container.querySelector('#bs-event-banner');
+  }
+
+  isPortraitViewport() {
+    const w = this.wrapEl?.clientWidth || window.innerWidth;
+    const h = this.wrapEl?.clientHeight || window.innerHeight;
+    return w < h * 0.92 || window.innerWidth <= 640;
+  }
+
+  setCameraFocus(mode = 'all') {
+    this.camFocus = mode;
+    const isPortrait = this.isPortraitViewport();
+    if (mode === 'my') {
+      this.desiredTargetX = PLAYER_BOARD_X;
+      this.desiredCamDist = isPortrait ? 37 : 25;
+      this.camYaw = 0;
+      this.camPitch = isPortrait ? 0.94 : 0.78;
+    } else if (mode === 'enemy') {
+      this.desiredTargetX = ENEMY_BOARD_X;
+      this.desiredCamDist = isPortrait ? 37 : 25;
+      this.camYaw = 0;
+      this.camPitch = isPortrait ? 0.94 : 0.78;
+    } else {
+      this.desiredTargetX = 0;
+      this.desiredCamDist = isPortrait ? 64 : 38;
+      this.camYaw = 0;
+      this.camPitch = isPortrait ? 0.85 : 0.72;
+    }
+    this.container.querySelectorAll('.bs-cam-pill').forEach(btn => {
+      btn.classList.toggle('active', btn.getAttribute('data-focus') === mode);
+    });
   }
 
   showBanner(msg, color = '#38bdf8', duration = 2400) {
@@ -638,6 +686,16 @@ export class BattleshipClient {
       this.canvas.height = ph;
     }
     this.gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+
+    // Ensure portrait phones auto-frame the active grid even if first update ran before layout
+    if (this.state && this.isPortraitViewport() && this.state.phase !== this.lastPhaseAutoFramed) {
+      this.lastPhaseAutoFramed = this.state.phase;
+      if (this.state.phase === 'SETUP' && !this.state.myReady) {
+        this.setCameraFocus('my');
+      } else if (this.state.phase === 'PLAYING') {
+        this.setCameraFocus('enemy');
+      }
+    }
   }
 
   raycastWater(clientX, clientY) {
@@ -746,14 +804,8 @@ export class BattleshipClient {
     this._onContextMenu = (e) => e.preventDefault();
     this.canvas?.addEventListener('contextmenu', this._onContextMenu);
 
-    this._onPointerDown = (e) => {
-      if (e.button === 2 || e.shiftKey) {
-        this.isOrbiting = true;
-        this.lastMX = e.clientX;
-        this.lastMY = e.clientY;
-        return;
-      }
-      const hit = this.raycastWater(e.clientX, e.clientY);
+    const handleBoardTap = (clientX, clientY) => {
+      const hit = this.raycastWater(clientX, clientY);
       const cell = hit ? worldToCell(hit.x, hit.z) : null;
       if (!cell || !this.state || this.state.isSpectator) return;
 
@@ -771,9 +823,60 @@ export class BattleshipClient {
         this.fireAt(cell.row, cell.col);
       }
     };
+
+    this._onPointerDown = (e) => {
+      if (e.pointerType === 'touch') {
+        e.preventDefault();
+        this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (this.activePointers.size === 1) {
+          this.touchStartPt = { x: e.clientX, y: e.clientY };
+          this.touchDidDrag = false;
+          this.lastMX = e.clientX;
+          this.lastMY = e.clientY;
+        } else if (this.activePointers.size === 2) {
+          this.touchDidDrag = true;
+          const pts = [...this.activePointers.values()];
+          this.pinchStartDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+          this.pinchStartCamDist = this.desiredCamDist;
+        }
+        return;
+      }
+
+      if (e.button === 2 || e.shiftKey) {
+        this.isOrbiting = true;
+        this.lastMX = e.clientX;
+        this.lastMY = e.clientY;
+        return;
+      }
+      handleBoardTap(e.clientX, e.clientY);
+    };
     this.canvas?.addEventListener('pointerdown', this._onPointerDown);
 
     this._onPointerMove = (e) => {
+      if (e.pointerType === 'touch' && this.activePointers.has(e.pointerId)) {
+        this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (this.activePointers.size === 2 && this.pinchStartDist) {
+          const pts = [...this.activePointers.values()];
+          const curDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+          if (curDist > 10) {
+            const scale = this.pinchStartDist / curDist;
+            this.desiredCamDist = Math.max(18, Math.min(68, this.pinchStartCamDist * scale));
+          }
+          return;
+        }
+        if (this.activePointers.size === 1 && this.touchStartPt) {
+          const totalMoved = Math.hypot(e.clientX - this.touchStartPt.x, e.clientY - this.touchStartPt.y);
+          if (totalMoved > 10) {
+            this.touchDidDrag = true;
+            this.camYaw -= (e.clientX - this.lastMX) * 0.0065;
+            this.camPitch = Math.max(0.35, Math.min(1.38, this.camPitch + (e.clientY - this.lastMY) * 0.0055));
+          }
+          this.lastMX = e.clientX;
+          this.lastMY = e.clientY;
+        }
+        return;
+      }
+
       if (this.isOrbiting) {
         this.camYaw -= (e.clientX - this.lastMX) * 0.006;
         this.camPitch = Math.max(0.32, Math.min(1.38, this.camPitch + (e.clientY - this.lastMY) * 0.005));
@@ -798,12 +901,28 @@ export class BattleshipClient {
     };
     window.addEventListener('pointermove', this._onPointerMove);
 
-    this._onPointerUp = () => { this.isOrbiting = false; };
+    this._onPointerUp = (e) => {
+      if (e.pointerType === 'touch' && this.activePointers.has(e.pointerId)) {
+        const wasSingleTap = this.activePointers.size === 1 && !this.touchDidDrag;
+        this.activePointers.delete(e.pointerId);
+        if (this.activePointers.size < 2) this.pinchStartDist = null;
+        if (this.activePointers.size === 0) {
+          if (wasSingleTap) {
+            handleBoardTap(e.clientX, e.clientY);
+          }
+          this.touchStartPt = null;
+          this.touchDidDrag = false;
+        }
+        return;
+      }
+      this.isOrbiting = false;
+    };
     window.addEventListener('pointerup', this._onPointerUp);
+    window.addEventListener('pointercancel', this._onPointerUp);
 
     this._onWheel = (e) => {
       e.preventDefault();
-      this.camDist = Math.max(22, Math.min(62, this.camDist + e.deltaY * 0.025));
+      this.desiredCamDist = Math.max(18, Math.min(68, this.desiredCamDist + e.deltaY * 0.025));
     };
     this.canvas?.addEventListener('wheel', this._onWheel, { passive: false });
 
@@ -853,10 +972,11 @@ export class BattleshipClient {
       }
     });
     this.camResetBtn?.addEventListener('click', () => {
-      this.camYaw = 0.0;
-      this.camPitch = 0.72;
-      this.camDist = 38;
+      this.setCameraFocus('all');
     });
+    this.camMyBtn?.addEventListener('click', () => this.setCameraFocus('my'));
+    this.camAllBtn?.addEventListener('click', () => this.setCameraFocus('all'));
+    this.camEnemyBtn?.addEventListener('click', () => this.setCameraFocus('enemy'));
     this.soundBtn?.addEventListener('click', () => {
       this.soundOn = !this.soundOn;
       if (this.soundBtn) this.soundBtn.textContent = this.soundOn ? '🔊' : '🔇';
@@ -948,6 +1068,17 @@ export class BattleshipClient {
       this.draftShips = [];
       this.placingIndex = 0;
       this.placingHorizontal = true;
+      this.lastPhaseAutoFramed = null;
+    }
+
+    // Smart auto-framing on narrow/portrait phones when phase transitions (SETUP -> blue grid, PLAYING -> red grid)
+    if (this.isPortraitViewport() && gameState.phase !== this.lastPhaseAutoFramed) {
+      this.lastPhaseAutoFramed = gameState.phase;
+      if (gameState.phase === 'SETUP' && !gameState.myReady) {
+        this.setCameraFocus('my');
+      } else if (gameState.phase === 'PLAYING') {
+        this.setCameraFocus('enemy');
+      }
     }
 
     const prevPhase = this.state?.phase;
@@ -1001,6 +1132,9 @@ export class BattleshipClient {
     if (this.resignBtn) this.resignBtn.textContent = `🏳️ ${ar ? 'استسلام' : 'Resign'}`;
     if (this.camResetBtn) this.camResetBtn.title = ar ? 'ضبط الكاميرا' : 'Reset Camera';
     if (this.soundBtn) this.soundBtn.title = ar ? 'الصوت' : 'Sound';
+    if (this.camMyBtn) this.camMyBtn.textContent = ar ? '🔵 أسطولي' : '🔵 Mine';
+    if (this.camAllBtn) this.camAllBtn.textContent = ar ? '🌐 الكل' : '🌐 Both';
+    if (this.camEnemyBtn) this.camEnemyBtn.textContent = ar ? '🔴 العدو' : '🔴 Enemy';
 
     const s = this.state;
     const isSpec = Boolean(s.isSpectator);
@@ -1178,14 +1312,19 @@ export class BattleshipClient {
         if (pt.life <= 0 || pt.y < -0.5) this.particles.splice(i, 1);
       }
 
+      // Smooth camera framing lerp
+      const lerpFactor = Math.min(1, dt * 8);
+      this.camTargetX += (this.desiredTargetX - this.camTargetX) * lerpFactor;
+      this.camDist += (this.desiredCamDist - this.camDist) * lerpFactor;
+
       const gl = this.gl;
       this.currentEye = [
-        Math.sin(this.camYaw) * Math.cos(this.camPitch) * this.camDist,
+        this.camTargetX + Math.sin(this.camYaw) * Math.cos(this.camPitch) * this.camDist,
         Math.sin(this.camPitch) * this.camDist,
         Math.cos(this.camYaw) * Math.cos(this.camPitch) * this.camDist
       ];
       const proj = M4.perspective(Math.PI / 3.4, this.canvas.width / Math.max(1, this.canvas.height), 0.5, 260);
-      const view = M4.lookAt(this.currentEye, [0, 0, 0], [0, 1, 0]);
+      const view = M4.lookAt(this.currentEye, [this.camTargetX, 0, 0], [0, 1, 0]);
       this.currentViewProj = M4.mul(proj, view);
 
       gl.clearColor(0.44, 0.70, 0.88, 1);
@@ -1304,6 +1443,7 @@ export class BattleshipClient {
     window.removeEventListener('resize', this._onResize);
     window.removeEventListener('pointermove', this._onPointerMove);
     window.removeEventListener('pointerup', this._onPointerUp);
+    window.removeEventListener('pointercancel', this._onPointerUp);
     window.removeEventListener('keydown', this._onKeyDown);
     window.removeEventListener('languageChanged', this._onLangChange);
     document.removeEventListener('visibilitychange', this._onVisibility);

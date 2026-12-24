@@ -69,7 +69,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     loadUsers(),
     currentUser.role === 'super_admin' ? loadSubAdmins() : Promise.resolve(),
     loadAuditLogs(),
-    loadAdminEmotes(),
     loadAdminRooms()
   ]);
   loadOverviewStats({ prefetchedSkins: skins });
@@ -146,30 +145,7 @@ function setupTabNavigation() {
   // Refresh buttons
   document.getElementById('btn-refresh-users')?.addEventListener('click', () => loadUsers());
   document.getElementById('btn-refresh-audit')?.addEventListener('click', loadAuditLogs);
-  document.getElementById('btn-refresh-emotes')?.addEventListener('click', loadAdminEmotes);
   document.getElementById('btn-refresh-rooms')?.addEventListener('click', loadAdminRooms);
-
-  document.getElementById('admin-create-emote-form')?.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    if (!hasPermission('skins.create')) {
-      showToast('ليس لديك صلاحية إنشاء التفاعلات', 'error');
-      return;
-    }
-    const emoji = document.getElementById('emote-emoji-input')?.value.trim();
-    const name = document.getElementById('emote-name-input')?.value.trim();
-    const soundType = document.getElementById('emote-sound-input')?.value || 'pop';
-    const price = parseInt(document.getElementById('emote-price-input')?.value || '0', 10);
-    try {
-      await api.createAdminEmote({ emoji, name, soundType, price, status: 'published' });
-      e.target.reset();
-      sfx.winFanfare();
-      showToast('تم إضافة التفاعل للمتجر بنجاح! 🎭', 'success');
-      loadAdminEmotes();
-    } catch (err) {
-      sfx.errorBuzz();
-      showToast(err.message, 'error');
-    }
-  });
 
   // Filters (reset to page 1 on filter change)
   document.getElementById('user-search-input')?.addEventListener('input', debounce(() => { usersPage = 1; loadUsers(); }, 300));
@@ -821,53 +797,6 @@ function debounce(func, wait) {
     clearTimeout(timeout);
     timeout = setTimeout(later, wait);
   };
-}
-
-// ==========================================
-// Quick Emotes Management
-// ==========================================
-async function loadAdminEmotes() {
-  const container = document.getElementById('admin-emotes-container');
-  if (!container || !hasPermission('skins.view')) return;
-  try {
-    const emotes = await api.getAdminEmotes();
-    if (emotes.length === 0) {
-      container.innerHTML = '<div style="grid-column: 1 / -1; text-align: center; padding: 2rem; color: var(--text-muted);">لا توجد تفاعلات مضافة بعد</div>';
-      return;
-    }
-    container.innerHTML = emotes.map(em => `
-      <div class="skin-admin-card" style="padding: 1rem; display: flex; flex-direction: column; gap: 0.65rem;">
-        <div style="display: flex; align-items: center; justify-content: space-between;">
-          <span style="font-size: 2rem;">${escapeHtml(em.emoji)}</span>
-          <span class="badge badge-info">⭐ ${em.price}</span>
-        </div>
-        <div style="font-weight: 800;">${escapeHtml(em.name)}</div>
-        <div style="font-size: 0.8rem; color: var(--text-muted);">Sound: ${escapeHtml(em.soundType)}</div>
-        <div style="display: flex; gap: 0.5rem; margin-top: auto;">
-          <button type="button" class="btn btn-xs btn-outline btn-test-emote" data-sound="${escapeHtml(em.soundType)}">🔊 اختبار</button>
-          ${hasPermission('skins.delete') ? `<button type="button" class="btn btn-xs btn-danger btn-del-emote" data-id="${em.id}">🗑️ حذف</button>` : ''}
-        </div>
-      </div>
-    `).join('');
-
-    container.querySelectorAll('.btn-test-emote').forEach(btn => {
-      btn.addEventListener('click', () => sfx.playEmote(btn.getAttribute('data-sound')));
-    });
-    container.querySelectorAll('.btn-del-emote').forEach(btn => {
-      btn.addEventListener('click', async () => {
-        if (!confirm('هل تريد حذف هذا التفاعل؟')) return;
-        try {
-          await api.deleteAdminEmote(btn.getAttribute('data-id'));
-          showToast('تم حذف التفاعل', 'info');
-          loadAdminEmotes();
-        } catch (err) {
-          showToast(err.message, 'error');
-        }
-      });
-    });
-  } catch (err) {
-    container.innerHTML = `<div style="grid-column: 1 / -1; text-align: center; color: var(--danger);">${escapeHtml(err.message)}</div>`;
-  }
 }
 
 // ==========================================

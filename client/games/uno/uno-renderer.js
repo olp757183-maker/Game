@@ -45,11 +45,11 @@ export function renderUnoCard(card, options = {}) {
   const innerContent = customImg
     ? `<img src="${customImg}" class="uno-card-custom-img" alt="${color} ${val}" />`
     : `
-        <span class="uno-corner top-left">${symbol}</span>
+        <span class="uno-corner top-left" dir="ltr">${symbol}</span>
         <div class="uno-card-oval">
-          <span class="uno-center-value">${symbol}</span>
+          <span class="uno-center-value" dir="ltr">${symbol}</span>
         </div>
-        <span class="uno-corner bottom-right">${symbol}</span>
+        <span class="uno-corner bottom-right" dir="ltr">${symbol}</span>
       `;
 
   return `
@@ -105,12 +105,12 @@ export function renderUNO(state, options = {}) {
   const mySkin = state.room?.players?.find(p => p.id === myId)?.preferences?.gameSkins?.uno || 'default';
 
   return `
-    <div class="game-container uno-game-container skin-${mySkin}">
+    <div class="game-container uno-game-container uno-theme-${state.currentColor || 'blue'} skin-${mySkin}">
       <!-- Game Header / Turn & Active Color -->
       <div class="game-header">
         <div class="active-color-pill color-${state.currentColor || 'red'}">
           <span class="color-dot"></span>
-          <span>${i18n.t('activeColorLabel') || 'Color'}:</span>
+          <span>${i18n.t('activeColorLabel') || 'اللون الحالي'}:</span>
           <strong>${(state.currentColor || 'None').toUpperCase()}</strong>
         </div>
 
@@ -122,89 +122,92 @@ export function renderUNO(state, options = {}) {
           ${isMyTurn ? `🟢 ${i18n.t('yourTurn')}` : `🕒 ${i18n.t('waitingTurn')}`}
         </div>
 
-        <div class="turn-timer-pill" id="uno-turn-timer">
-          ⏱ <span id="uno-turn-timer-val">--</span>s
+        <div class="turn-timer-pill" id="uno-turn-timer" dir="ltr">
+          <span>⏱</span><span><span id="uno-turn-timer-val">--</span>s</span>
         </div>
 
         ${state.pendingDraw > 0 ? `
-          <div class="penalty-pill">
-            ⚠️ +${state.pendingDraw} Penalty Stack!
+          <div class="penalty-pill" dir="ltr">
+            ⚠️ +${state.pendingDraw} ${isAr ? 'تراكم سحب!' : 'Penalty Stack!'}
           </div>
         ` : ''}
       </div>
 
-      <!-- Opponent Area: Cards Hidden (Card Backs) -->
-      <div class="opponent-area">
-        ${opponents.map(opp => {
-          const isOppTurn = (opp.id === state.currentTurnPlayerId);
-          const oppCardCount = opp.cardCount || 0;
-          const backCards = Array.from({ length: Math.min(oppCardCount, 8) })
-            .map(() => `<div class="mini-uno-back"></div>`)
-            .join('');
+      <!-- Luminous Center Arena (Opponents + Table Piles + Contextual Actions) -->
+      <div class="uno-arena-stage color-${state.currentColor || 'blue'}">
+        <!-- Opponent Area: Cards Hidden (Card Backs) -->
+        <div class="opponent-area">
+          ${opponents.map(opp => {
+            const isOppTurn = (opp.id === state.currentTurnPlayerId);
+            const oppCardCount = opp.cardCount || 0;
+            const backCards = Array.from({ length: Math.min(oppCardCount, 8) })
+              .map(() => `<div class="mini-uno-back"></div>`)
+              .join('');
 
-          return `
-            <div class="opponent-box ${isOppTurn ? 'active-turn' : ''}">
-              <div class="opponent-meta">
-                <div class="avatar-badge ${opp.avatar || 'avatar1'}"></div>
-                <div class="opponent-info">
-                  <span class="opponent-name">${escapeHtml(opp.username)}</span>
-                  <span class="opponent-card-count">🎴 ${oppCardCount} Cards</span>
-                  ${opp.hasCalledUno ? '<span class="badge badge-uno">UNO!</span>' : ''}
+            return `
+              <div class="opponent-box ${isOppTurn ? 'active-turn' : ''}">
+                <div class="opponent-meta">
+                  <div class="avatar-badge ${opp.avatar || 'avatar1'}"></div>
+                  <div class="opponent-info">
+                    <span class="opponent-name">${escapeHtml(opp.username)}</span>
+                    <span class="opponent-card-count">🎴 ${oppCardCount} ${isAr ? 'أوراق' : 'Cards'}</span>
+                    ${opp.hasCalledUno ? '<span class="badge badge-uno">UNO!</span>' : ''}
+                  </div>
+                  ${oppCardCount === 1 && !opp.hasCalledUno ? `
+                    <button class="btn btn-xs btn-danger catch-uno-btn" data-target="${opp.id}" title="Catch UNO penalty">
+                      🚨 ${isAr ? 'امسك أونو!' : 'Catch UNO!'}
+                    </button>
+                  ` : ''}
                 </div>
-                ${oppCardCount === 1 && !opp.hasCalledUno ? `
-                  <button class="btn btn-xs btn-danger catch-uno-btn" data-target="${opp.id}" title="Catch UNO penalty">
-                    🚨 Catch UNO!
-                  </button>
-                ` : ''}
+                <div class="opponent-hand" title="${opp.username}: ${oppCardCount} cards">
+                  ${backCards}
+                  ${oppCardCount > 8 ? `<span class="more-cards-indicator" dir="ltr">+${oppCardCount - 8}</span>` : ''}
+                </div>
               </div>
-              <div class="opponent-hand" title="${opp.username}: ${oppCardCount} cards">
-                ${backCards}
-                ${oppCardCount > 8 ? `<span class="more-cards-indicator">+${oppCardCount - 8}</span>` : ''}
-              </div>
-            </div>
-          `;
-        }).join('')}
-      </div>
-
-      <!-- Game Table / Center Felt Area -->
-      <div class="game-table uno-center-table">
-        <!-- Draw Pile (Direct Interactive Element) -->
-        <div class="draw-pile-slot ${isMyTurn ? 'can-draw' : ''}" id="uno-draw-pile" title="${isMyTurn ? (state.hasDrawnThisTurn ? 'اضغط لتمرير الدور أو اسحب' : 'اضغط على الكومة لسحب بطاقة') : 'كومة السحب'}">
-          ${renderUnoCardBack({ count: state.deckCount, label: i18n.t('unoDrawBtn'), skinId: mySkin })}
-          <span class="pile-label">${i18n.t('unoDrawBtn')} (${state.deckCount})</span>
+            `;
+          }).join('')}
         </div>
 
-        <!-- Discard Pile -->
-        <div class="discard-pile-slot" id="uno-discard-pile">
-          ${state.topDiscard ? renderUnoCard(state.topDiscard, { inHand: false, interactive: false, skinId: mySkin }) : '<div class="empty-pile"></div>'}
-          <span class="pile-label">${i18n.t('unoDiscardLabel') || 'Top Card'}</span>
+        <!-- Game Table / Center Felt Area -->
+        <div class="game-table uno-center-table">
+          <!-- Draw Pile (Direct Interactive Element) -->
+          <div class="draw-pile-slot ${isMyTurn ? 'can-draw' : ''}" id="uno-draw-pile" title="${isMyTurn ? (state.hasDrawnThisTurn ? 'اضغط لتمرير الدور أو اسحب' : 'اضغط على الكومة لسحب بطاقة') : 'كومة السحب'}">
+            ${renderUnoCardBack({ count: state.deckCount, label: i18n.t('unoDrawBtn'), skinId: mySkin })}
+            <span class="pile-label">${i18n.t('unoDrawBtn')} (${state.deckCount})</span>
+          </div>
+
+          <!-- Discard Pile -->
+          <div class="discard-pile-slot" id="uno-discard-pile">
+            ${state.topDiscard ? renderUnoCard(state.topDiscard, { inHand: false, interactive: false, skinId: mySkin }) : '<div class="empty-pile"></div>'}
+            <span class="pile-label">${i18n.t('unoDiscardLabel') || 'ورقة اللعب'}</span>
+          </div>
         </div>
-      </div>
 
-      <!-- Turn & Contextual Helper Bar -->
-      <div class="game-actions uno-direct-actions">
-        ${(state.myHand?.length <= 2) ? `
-          <button id="uno-call-btn" class="btn btn-warning uno-shout-btn pulse-glow">
-            📣 ${i18n.t('unoCallBtn') || 'UNO!'}
-          </button>
-        ` : ''}
-
-        ${isMyTurn && state.hasDrawnThisTurn ? `
-          <button id="uno-pass-chip" class="btn btn-sm btn-outline uno-pass-chip">
-            ⏭ ${i18n.t('unoPassBtn') || 'إنهاء الدور (تمرير)'}
-          </button>
-        ` : ''}
-
-        ${isMyTurn && rules.multiCardDrop && (state.pendingDraw || 0) === 0 ? `
-          <button id="uno-multi-drop-toggle" class="btn btn-sm ${multiDropMode ? 'btn-primary' : 'btn-outline'}">
-            🎯 ${isAr ? (multiDropMode ? 'إلغاء الرمية الجماعية' : 'رمية جماعية') : (multiDropMode ? 'Cancel Multi-Drop' : 'Multi-Drop')}
-          </button>
-          ${multiDropMode && selectedCardIds.length >= 2 ? `
-            <button id="uno-multi-drop-submit" class="btn btn-sm btn-success">
-              🚀 ${isAr ? `رمي (${selectedCardIds.length}) أوراق` : `Drop (${selectedCardIds.length}) Cards`}
+        <!-- Turn & Contextual Helper Bar -->
+        <div class="game-actions uno-direct-actions">
+          ${(state.myHand?.length <= 2) ? `
+            <button id="uno-call-btn" class="btn btn-warning uno-shout-btn pulse-glow">
+              📣 ${i18n.t('unoCallBtn') || 'UNO!'}
             </button>
           ` : ''}
-        ` : ''}
+
+          ${isMyTurn && state.hasDrawnThisTurn ? `
+            <button id="uno-pass-chip" class="btn btn-sm btn-outline uno-pass-chip">
+              ⏭ ${i18n.t('unoPassBtn') || 'إنهاء الدور (تمرير)'}
+            </button>
+          ` : ''}
+
+          ${isMyTurn && rules.multiCardDrop && (state.pendingDraw || 0) === 0 ? `
+            <button id="uno-multi-drop-toggle" class="btn btn-sm ${multiDropMode ? 'btn-primary' : 'btn-outline'}">
+              🎯 ${isAr ? (multiDropMode ? 'إلغاء الرمية الجماعية' : 'رمية جماعية') : (multiDropMode ? 'Cancel Multi-Drop' : 'Multi-Drop')}
+            </button>
+            ${multiDropMode && selectedCardIds.length >= 2 ? `
+              <button id="uno-multi-drop-submit" class="btn btn-sm btn-success">
+                🚀 ${isAr ? `رمي (${selectedCardIds.length}) أوراق` : `Drop (${selectedCardIds.length}) Cards`}
+              </button>
+            ` : ''}
+          ` : ''}
+        </div>
       </div>
 
       <!-- Player Hand Area -->

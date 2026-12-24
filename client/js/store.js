@@ -10,15 +10,15 @@ import { showToast, sfx, escapeHtml } from './utils.js';
 
 let currentUser = null;
 let allStoreSkins = [];
-let allStoreEmotes = [];
 let currentFilter = 'all';
 let pendingPurchaseSkin = null;
 
 document.addEventListener('DOMContentLoaded', async () => {
-  ui.setupGlobalNav();
+  ui.setupGlobalNav({ skipProfileRefresh: true });
 
-  // Load current user
+  // Load current user (single /api/me call)
   await refreshUserState();
+  ui.renderHeaderUser();
 
   // Setup tab filter buttons
   setupFilterTabs();
@@ -74,12 +74,7 @@ async function loadSkins() {
   container.innerHTML = `<div style="grid-column: 1 / -1; text-align: center; padding: 3rem; color: var(--text-muted);">${isAr ? 'جاري تحميل سكنات الألعاب...' : 'Loading game skins...'}</div>`;
 
   try {
-    const [skins, emotes] = await Promise.all([
-      api.getStoreSkins(),
-      api.getStoreEmotes().catch(() => [])
-    ]);
-    allStoreSkins = skins;
-    allStoreEmotes = emotes;
+    allStoreSkins = await api.getStoreSkins();
     renderSkins();
   } catch (err) {
     container.innerHTML = `<div style="grid-column: 1 / -1; text-align: center; color: var(--danger); padding: 3rem;">${isAr ? 'خطأ في تحميل المتجر:' : 'Error loading store:'} ${escapeHtml(err.message)}</div>`;
@@ -91,68 +86,6 @@ function renderSkins() {
   if (!container) return;
 
   const isAr = i18n.getLanguage() === 'ar';
-
-  if (currentFilter === 'emotes') {
-    if (allStoreEmotes.length === 0) {
-      container.innerHTML = `<div style="grid-column: 1 / -1; text-align: center; padding: 3rem; color: var(--text-muted);">${isAr ? 'لا توجد تفاعلات متوفرة حالياً' : 'No emotes available yet'}</div>`;
-      return;
-    }
-    container.innerHTML = allStoreEmotes.map(em => {
-      const isFree = em.price === 0;
-      const owned = Boolean(em.isOwned);
-      const btnHtml = owned
-        ? `<button class="btn btn-outline btn-skin-action" disabled style="color: var(--success); border-color: var(--success);">${isAr ? '✓ مملوك' : '✓ Owned'}</button>`
-        : `<button class="btn btn-primary btn-skin-action btn-buy-emote" data-id="${em.id}">${isFree ? (isAr ? '🎁 مجاني' : '🎁 Free') : (isAr ? `شراء (${em.price} نقطة)` : `Buy (${em.price} pts)`)}</button>`;
-      return `
-        <div class="store-skin-card">
-          <div class="skin-card-header">
-            <span class="skin-game-tag">🎭 ${isAr ? 'تفاعل وصوت' : 'Emote & Sound'}</span>
-            <div class="skin-visual-demo" style="font-size: 3.2rem;">${escapeHtml(em.emoji)}</div>
-          </div>
-          <div class="skin-card-body">
-            <div class="skin-card-name">${escapeHtml(em.name)}</div>
-            <div class="skin-card-desc">${isAr ? 'يُستخدم داخل الغرف مع مؤثر صوتي فوري' : 'Use inside game rooms with instant sound effect'}</div>
-          </div>
-          <div class="skin-card-footer">
-            <div class="skin-price-tag">${isFree ? `🎁 ${isAr ? 'مجاني' : 'Free'}` : `⭐ ${em.price} ${isAr ? 'نقطة' : 'pts'}`}</div>
-            <div style="display:flex;gap:0.4rem;">
-              <button class="btn btn-sm btn-outline btn-preview-emote-sound" data-sound="${escapeHtml(em.soundType)}">🔊</button>
-              ${btnHtml}
-            </div>
-          </div>
-        </div>
-      `;
-    }).join('');
-
-    container.querySelectorAll('.btn-preview-emote-sound').forEach(btn => {
-      btn.addEventListener('click', () => sfx.playEmote(btn.getAttribute('data-sound')));
-    });
-    container.querySelectorAll('.btn-buy-emote').forEach(btn => {
-      btn.addEventListener('click', async () => {
-        if (!currentUser || currentUser.isGuest) {
-          showToast(isAr ? 'يجب تسجيل الدخول بحساب لشراء التفاعلات' : 'Please sign in to purchase emotes', 'warning');
-          return;
-        }
-        try {
-          btn.disabled = true;
-          const res = await api.purchaseEmote(btn.getAttribute('data-id'));
-          sfx.winFanfare();
-          showToast(isAr ? 'تم شراء التفاعل بنجاح! 🎭' : 'Emote purchased! 🎭', 'success');
-          if (typeof res.newBalance === 'number') {
-            const bal = document.getElementById('user-points-balance');
-            if (bal) bal.textContent = res.newBalance;
-          }
-          allStoreEmotes = await api.getStoreEmotes();
-          renderSkins();
-        } catch (err) {
-          btn.disabled = false;
-          sfx.errorBuzz();
-          showToast(err.message, 'error');
-        }
-      });
-    });
-    return;
-  }
 
   let filtered = allStoreSkins;
   if (currentFilter === 'owned') {
@@ -197,7 +130,10 @@ function renderSkins() {
       actionBtnHtml = `<button class="btn btn-primary btn-skin-action btn-buy-skin" data-id="${skin.id}" data-price="${skin.price}">${isAr ? `شراء مقابل ${skin.price} نقطة` : `Buy for ${skin.price} pts`}</button>`;
     }
 
-    const previewThumb = skin.previewUrl ? `<img src="${skin.previewUrl}" alt="${escapeHtml(skin.name)}" style="max-height: 85%; max-width: 85%; object-fit: contain; filter: drop-shadow(0 4px 8px rgba(0,0,0,0.5));">` : `<span class="skin-demo-symbol">${gameIcons[skin.gameType] || '⭐'}</span>`;
+    const fallbackIcon = gameIcons[skin.gameType] || '⭐';
+    const previewThumb = (skin.previewUrl && !skin.previewUrl.startsWith('/assets/skins/'))
+      ? `<img src="${skin.previewUrl}" alt="${escapeHtml(skin.name)}" style="max-height: 85%; max-width: 85%; object-fit: contain; filter: drop-shadow(0 4px 8px rgba(0,0,0,0.5));" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'skin-demo-symbol',textContent:'${fallbackIcon}'}))">`
+      : `<span class="skin-demo-symbol">${fallbackIcon}</span>`;
 
     const priceTagHtml = isFree
       ? `<div class="skin-price-tag" style="color: #10b981;"><span>🎁</span><span style="font-weight: 800;">${isAr ? 'مجاني' : 'Free'}</span></div>`

@@ -22,22 +22,24 @@
       </div>
 
       <button id="mobile-menu-toggle" class="mobile-menu-btn icon-btn" aria-label="Toggle navigation" aria-expanded="false" title="Menu">☰</button>
-      <ul id="site-nav-links" class="nav-links">
-        <li><a href="./index.html" class="nav-link" data-i18n="navHome">الرئيسية</a></li>
-        <li><a href="./lobby.html" class="nav-link" data-i18n="navLobby">الغرف</a></li>
-        <li><a href="./store.html" class="nav-link" id="nav-store-link" data-i18n="navStore">المتجر</a></li>
-        <li><a href="./profile.html" class="nav-link" data-i18n="navProfile">الملف الشخصي</a></li>
-        <li><a href="./settings.html" class="nav-link" data-i18n="navSettings">الإعدادات</a></li>
-        <li><a href="./admin.html" class="nav-link active" id="nav-admin-link" data-i18n="navAdmin">🛡️ الإدارة</a></li>
-      </ul>
+      <nav aria-label="Main navigation">
+        <ul id="site-nav-links" class="nav-links">
+          <li><a href="./index.html" class="nav-link" data-i18n="navHome">الرئيسية</a></li>
+          <li><a href="./lobby.html" class="nav-link" data-i18n="navLobby">الغرف</a></li>
+          <li><a href="./store.html" class="nav-link" id="nav-store-link" data-i18n="navStore">المتجر</a></li>
+          <li><a href="./profile.html" class="nav-link" data-i18n="navProfile">الملف الشخصي</a></li>
+          <li><a href="./settings.html" class="nav-link" data-i18n="navSettings">الإعدادات</a></li>
+          <li><a href="./admin.html" class="nav-link active" id="nav-admin-link" data-i18n="navAdmin">🛡️ الإدارة</a></li>
+        </ul>
+      </nav>
 
       <div class="header-actions">
         <a href="./store.html" id="header-store-btn" class="icon-btn store-icon-btn" title="المتجر" aria-label="المتجر">
-          🛒
+          🛍️
         </a>
         <button id="theme-toggle-btn" class="icon-btn" title="Toggle Theme" aria-label="Toggle Theme">☀️</button>
         <button id="sound-toggle-btn" class="icon-btn" title="Toggle Sound" aria-label="Toggle Sound">🔊</button>
-        <button id="lang-toggle-btn" class="btn btn-sm btn-outline" title="Toggle Language" aria-label="Toggle Language">English</button>
+        <button id="lang-toggle-btn" class="btn btn-sm btn-outline" title="Toggle Language">English</button>
         <div id="header-user-actions" class="user-actions-wrap" style="display: flex; gap: 0.5rem; align-items: center;"></div>
       </div>
     </div>
@@ -69,10 +71,6 @@
         <button class="admin-nav-item" data-target="section-skins" id="tab-skins">
           <span class="nav-icon">🎨</span>
           <span data-i18n="adminTabSkins">سكنات الألعاب</span>
-        </button>
-        <button class="admin-nav-item" data-target="section-emotes" id="tab-emotes">
-          <span class="nav-icon">🎭</span>
-          <span data-i18n="adminTabEmotes">التفاعلات (Emotes)</span>
         </button>
         <button class="admin-nav-item" data-target="section-rooms" id="tab-rooms">
           <span class="nav-icon">🏠</span>
@@ -246,31 +244,7 @@
         </div>
       </div>
 
-      <!-- 6. Quick Emotes Management Section -->
-      <div class="admin-section" id="section-emotes">
-        <div class="section-header">
-          <h2 class="section-title">🎭 إدارة التفاعلات السريعة (Emotes & Sounds)</h2>
-          <button class="btn btn-outline btn-sm" id="btn-refresh-emotes">🔄 تحديث</button>
-        </div>
-
-        <form id="admin-create-emote-form" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.75rem; background: var(--surface-alt); padding: 1rem; border-radius: var(--radius-md); border: 1px solid var(--border); margin-bottom: 1.25rem;">
-          <input type="text" id="emote-emoji-input" class="form-control" required maxlength="8" placeholder="الإيموجي (مثال: 😎)" aria-label="Emote Emoji">
-          <input type="text" id="emote-name-input" class="form-control" required maxlength="40" placeholder="اسم التفاعل" aria-label="Emote Name">
-          <select id="emote-sound-input" class="form-control" aria-label="Sound Effect">
-            <option value="pop">🔊 Pop</option>
-            <option value="clap">👏 Clap</option>
-            <option value="laugh">😂 Laugh</option>
-            <option value="fire">🔥 Fire</option>
-            <option value="shock">😱 Shock</option>
-          </select>
-          <input type="number" id="emote-price-input" class="form-control" min="0" value="10" placeholder="السعر بالنقاط" aria-label="Price">
-          <button type="submit" class="btn btn-primary">➕ إضافة تفاعل</button>
-        </form>
-
-        <div id="admin-emotes-container" class="skins-admin-grid"></div>
-      </div>
-
-      <!-- 7. Active Rooms Management Section -->
+      <!-- 6. Active Rooms Management Section -->
       <div class="admin-section" id="section-rooms">
         <div class="section-header">
           <h2 class="section-title">🏠 إدارة الغرف النشطة</h2>
@@ -403,8 +377,8 @@
           </select>
         </div>
 
-        <label class="form-label">حدد الصلاحيات الممنوحة:</label>
-        <div class="permissions-checklist" id="promote-permissions-list">
+        <div class="form-label" id="promote-perms-label">حدد الصلاحيات الممنوحة:</div>
+        <div class="permissions-checklist" id="promote-permissions-list" role="group" aria-labelledby="promote-perms-label">
           <!-- Dynamically populated -->
         </div>
       </div>
@@ -416,7 +390,7 @@
   </div>
 
   <footer class="site-footer">
-    <p>© 2026 Classic Games Online — Admin Panel</p>
+    <p data-i18n="footerShort">© 2026 Classic Games Online</p>
   </footer>
 
   <script type="module" src="./js/admin.js"></script>

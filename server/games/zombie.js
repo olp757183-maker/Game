@@ -612,7 +612,7 @@ export class ZombieGame {
   }
 
   damagePlayer(p, dmg) {
-    if (p.downed || dmg <= 0) return;
+    if (p.downed || !Number.isFinite(dmg) || dmg <= 0) return;
     if (p.shieldLvl > 0 && p.shieldReady) {
       p.shieldReady = false;
       p.shieldCd = Math.max(4, 11 - p.shieldLvl * 2);
@@ -1084,7 +1084,7 @@ export class ZombieGame {
 
       if (!z.flying) resolveCircleObstacles(z, z.r);
       if (bestD < z.r + target.radius) {
-        this.damagePlayer(target, z.damage * dt * 2.2);
+        this.damagePlayer(target, (z.dmg || z.damage || 12) * dt * 2.2);
         z.x -= Math.cos(a) * 24 * dt; z.y -= Math.sin(a) * 24 * dt;
       }
     }

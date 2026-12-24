@@ -16,14 +16,14 @@ export const en = {
 
   // Home Page
   heroTitle: "Classic Games — Play With Friends",
-  heroSubtitle: "Real-time multiplayer UNO, Chess, and Domino right in your browser.",
+  heroSubtitle: "Real-time multiplayer platform with 7 games: UNO, Chess, Domino, Draw & Guess, Battleship 3D, Spyfall & Dead Zone.",
   playNow: "Play Now",
   createRoom: "Create Room",
   joinRoom: "Join Room",
   featuredGames: "Featured Games",
   howItWorks: "How It Works",
   step1Title: "1. Choose a Game",
-  step1Desc: "Pick UNO, Chess, or Domino.",
+  step1Desc: "Pick from 7 games: UNO, Chess, Domino, Draw & Guess, Battleship 3D, Spyfall, or Dead Zone.",
   step2Title: "2. Create a Room",
   step2Desc: "Customize turn timers, rules, and privacy mode.",
   step3Title: "3. Share Code",
@@ -273,14 +273,13 @@ export const en = {
   profileConfirmNewPasswordLabel: "Confirm New Password:",
   profileUpdatePasswordBtn: "🔒 Update Password",
 
-  // Emotes, Friends, Spectator & Admin Rooms
-  storeFilterEmotes: "🎭 Emotes",
+  // Friends, Spectator & Admin Rooms
+  dominoBoneyard: "Boneyard",
   shareRoomBtn: "Share",
   roomWelcomeMsg: "📢 Welcome to the room!",
   inviteFriendBtn: "Invite Friend",
   friendsSectionTitle: "👥 Friends",
   addFriendPlaceholder: "Enter username to add friend...",
   addFriendBtn: "➕ Add",
-  adminTabRooms: "Active Rooms",
-  adminTabEmotes: "Emotes"
+  adminTabRooms: "Active Rooms"
 };

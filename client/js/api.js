@@ -293,36 +293,6 @@ class ApiService {
     });
   }
 
-  // Emotes Store & Admin
-  async getStoreEmotes() {
-    const res = await this.request('/store/emotes');
-    return res.emotes || [];
-  }
-
-  async purchaseEmote(emoteId) {
-    return this.request(`/store/emotes/${encodeURIComponent(emoteId)}/purchase`, {
-      method: 'POST'
-    });
-  }
-
-  async getAdminEmotes() {
-    const res = await this.request('/admin/emotes');
-    return res.emotes || [];
-  }
-
-  async createAdminEmote(data) {
-    return this.request('/admin/emotes', {
-      method: 'POST',
-      body: JSON.stringify(data)
-    });
-  }
-
-  async deleteAdminEmote(id) {
-    return this.request(`/admin/emotes/${encodeURIComponent(id)}`, {
-      method: 'DELETE'
-    });
-  }
-
   // Friends & Direct Invites
   async getFriends() {
     return this.request('/friends');

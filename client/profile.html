@@ -233,7 +233,9 @@
 
         if (currentProfile.role === 'super_admin' && currentProfile.username.toLowerCase() === 'madara') {
           usernameInput.disabled = true;
-          usernameInput.title = 'لا يمكن تغيير اسم حساب المدير الرئيسي';
+          usernameInput.title = i18n.getLanguage() === 'ar'
+            ? 'لا يمكن تغيير اسم حساب المدير الرئيسي'
+            : 'Super Admin username cannot be changed';
         }
 
         if (currentProfile.isGuest && passwordSection) {

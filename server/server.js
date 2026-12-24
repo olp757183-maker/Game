@@ -1172,97 +1172,6 @@ app.get('/api/store/transactions', auth.middleware, (req, res) => {
 });
 
 // ==========================================
-// QUICK EMOTES STORE & ADMIN ROUTES
-// ==========================================
-app.get('/api/store/emotes', (req, res) => {
-  try {
-    const authHeader = req.headers.authorization;
-    const token = authHeader && authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
-    const sessionUser = token ? auth.verifyToken(token) : null;
-    const ownedIds = sessionUser ? database.getUserOwnedEmoteIds(sessionUser.id) : [];
-
-    const list = database.getAllEmotes({ status: 'published' }).map(e => ({
-      ...e,
-      isOwned: e.price === 0 || ownedIds.includes(e.id)
-    }));
-    res.json({ emotes: list });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
-app.post('/api/store/emotes/:id/purchase', auth.middleware, (req, res) => {
-  try {
-    const result = database.purchaseEmote(req.user.id, req.params.id);
-    res.json({ success: true, ...result });
-  } catch (err) {
-    res.status(400).json({ error: err.message, errorAr: err.message });
-  }
-});
-
-app.get('/api/admin/emotes', auth.requirePermission('skins.view'), (req, res) => {
-  try {
-    res.json({ emotes: database.getAllEmotes() });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
-app.post('/api/admin/emotes', auth.requirePermission('skins.create'), (req, res) => {
-  try {
-    const { name, emoji, soundType = 'pop', price = 0, status = 'published' } = req.body || {};
-    if (!name || !emoji) {
-      return res.status(400).json({ error: 'Name and emoji are required', errorAr: 'الاسم والإيموجي مطلوبان' });
-    }
-    const created = database.createEmote({
-      name: String(name).trim(),
-      emoji: String(emoji).trim(),
-      soundType: String(soundType || 'pop'),
-      price: Math.max(0, parseInt(price, 10) || 0),
-      status: status === 'draft' ? 'draft' : 'published',
-      createdBy: req.user.username
-    });
-    database.logAdminAction({
-      adminId: req.user.id,
-      adminUsername: req.user.username,
-      action: 'emote.create',
-      targetType: 'emote',
-      targetId: created.id,
-      details: { name: created.name, emoji: created.emoji, price: created.price }
-    });
-    res.status(201).json({ emote: created });
-  } catch (err) {
-    res.status(400).json({ error: err.message, errorAr: err.message });
-  }
-});
-
-app.put('/api/admin/emotes/:id', auth.requirePermission('skins.edit'), (req, res) => {
-  try {
-    const updated = database.updateEmote(req.params.id, req.body || {});
-    if (!updated) return res.status(404).json({ error: 'Emote not found', errorAr: 'التفاعل غير موجود' });
-    res.json({ emote: updated });
-  } catch (err) {
-    res.status(400).json({ error: err.message, errorAr: err.message });
-  }
-});
-
-app.delete('/api/admin/emotes/:id', auth.requirePermission('skins.delete'), (req, res) => {
-  try {
-    database.deleteEmote(req.params.id);
-    database.logAdminAction({
-      adminId: req.user.id,
-      adminUsername: req.user.username,
-      action: 'emote.delete',
-      targetType: 'emote',
-      targetId: req.params.id
-    });
-    res.json({ success: true });
-  } catch (err) {
-    res.status(400).json({ error: err.message });
-  }
-});
-
-// ==========================================
 // FRIENDS & DIRECT INVITES ROUTES
 // ==========================================
 app.get('/api/friends', auth.middleware, (req, res) => {
@@ -1393,11 +1302,31 @@ app.get('/bundle-editor.html', (req, res) => {
   res.sendFile(path.join(CLIENT_DIR, 'bundle-editor.html'));
 });
 
+app.get('/favicon.ico', (req, res) => {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#0f172a"/><text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" font-size="38">🎮</text></svg>`;
+  res.setHeader('Content-Type', 'image/svg+xml');
+  res.setHeader('Cache-Control', 'public, max-age=604800');
+  res.status(200).send(svg);
+});
+
 app.get('/room/:idOrCode', (req, res) => {
   res.sendFile(path.join(CLIENT_DIR, 'room.html'));
 });
 
 app.get('*', (req, res) => {
+  // Never serve index.html for missing static assets or API paths
+  if (
+    req.path.startsWith('/api/') ||
+    req.path.startsWith('/assets/') ||
+    req.path.startsWith('/uploads/') ||
+    req.path.startsWith('/css/') ||
+    req.path.startsWith('/js/') ||
+    req.path.startsWith('/games/') ||
+    req.path.startsWith('/shared/') ||
+    /\.(png|jpe?g|webp|gif|svg|ico|css|js|map|woff2?|ttf|mp3|wav)$/i.test(req.path)
+  ) {
+    return res.status(404).end();
+  }
   res.sendFile(path.join(CLIENT_DIR, 'index.html'));
 });
 

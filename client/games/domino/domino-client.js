@@ -4,7 +4,8 @@
  */
 
 import socket from '../../js/socket.js';
-import { sfx } from '../../js/utils.js';
+import { sfx, showToast } from '../../js/utils.js';
+import i18n from '../../js/language.js';
 import { renderDomino } from './domino-renderer.js';
 import GameTimer from '../../js/timer.js';
 
@@ -43,7 +44,10 @@ export class DominoClient {
     this.pendingDualTileId = null;
     this.selectedTileId = null;
     const modal = this.container.querySelector('#domino-side-modal');
-    if (modal) modal.classList.remove('active');
+    if (modal) {
+      modal.classList.remove('active');
+      modal.setAttribute('aria-hidden', 'true');
+    }
     this.render();
   }
 
@@ -107,9 +111,9 @@ export class DominoClient {
     const myId = this.state.myPlayerId;
     const isMyTurn = (this.state.currentTurnPlayerId === myId);
 
-    // Hand tiles: Click selects tile and highlights legal ends
+    // Hand tiles: Click or keyboard activates/selects tile and highlights legal ends
     this.container.querySelectorAll('.player-hand .domino-tile').forEach(el => {
-      el.addEventListener('click', () => {
+      const activateTile = () => {
         if (!isMyTurn || this.actionInFlight) return;
         const tileId = el.getAttribute('data-id');
         const tile = this.state.myHand?.find(t => t.id === tileId);
@@ -135,7 +139,10 @@ export class DominoClient {
             // Open modal to choose side
             this.pendingDualTileId = tileId;
             const modal = this.container.querySelector('#domino-side-modal');
-            if (modal) modal.classList.add('active');
+            if (modal) {
+              modal.classList.add('active');
+              modal.setAttribute('aria-hidden', 'false');
+            }
             return;
           }
         }
@@ -144,6 +151,13 @@ export class DominoClient {
         this.selectedTileId = tileId;
         sfx.click();
         this.render();
+      };
+      el.addEventListener('click', activateTile);
+      el.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          activateTile();
+        }
       });
     });
 
@@ -180,7 +194,7 @@ export class DominoClient {
       boneyardSlot.addEventListener('click', () => {
         if (isMyTurn && !this.actionInFlight) {
           if (this.state.boneyardCount === 0) {
-            showToast('مخزن القطع فارغ', 'info');
+            showToast(i18n.getLanguage() === 'en' ? 'Boneyard is empty' : 'مخزن القطع فارغ', 'info');
             return;
           }
           this.actionInFlight = true;
@@ -216,7 +230,10 @@ export class DominoClient {
           this.playTile(this.pendingDualTileId, side);
           this.pendingDualTileId = null;
           const modal = this.container.querySelector('#domino-side-modal');
-          if (modal) modal.classList.remove('active');
+          if (modal) {
+            modal.classList.remove('active');
+            modal.setAttribute('aria-hidden', 'true');
+          }
         }
       });
     });

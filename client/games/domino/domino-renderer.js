@@ -27,18 +27,20 @@ export function renderBoardTile(tile, options = {}) {
   const { skinId = null } = options;
   const leftVal = tile.placedLeft !== undefined ? tile.placedLeft : (tile.left !== undefined ? tile.left : 0);
   const rightVal = tile.placedRight !== undefined ? tile.placedRight : (tile.right !== undefined ? tile.right : 0);
+  const isDouble = Boolean(tile.isDouble || leftVal === rightVal);
+  const orientClass = isDouble ? 'tile-double tile-vertical' : 'tile-horizontal';
 
   const customImg = skinId ? skinAssets.getDominoTileAsset(skinId, tile) : null;
   if (customImg) {
     return `
-      <div class="domino-tile board-tile ${tile.isDouble ? 'tile-double' : ''} tile-custom" data-left="${leftVal}" data-right="${rightVal}" title="Domino [${leftVal}|${rightVal}]">
+      <div class="domino-tile board-tile ${orientClass} tile-custom" data-left="${leftVal}" data-right="${rightVal}" title="Domino [${leftVal}|${rightVal}]">
         <img src="${customImg}" class="domino-custom-img" alt="[${leftVal}|${rightVal}]" />
       </div>
     `;
   }
 
   return `
-    <div class="domino-tile board-tile ${tile.isDouble ? 'tile-double' : ''}" data-left="${leftVal}" data-right="${rightVal}" title="Domino [${leftVal}|${rightVal}]">
+    <div class="domino-tile board-tile ${orientClass}" data-left="${leftVal}" data-right="${rightVal}" title="Domino [${leftVal}|${rightVal}]">
       <div class="tile-half half-top">${renderPips(leftVal)}</div>
       <div class="tile-divider"></div>
       <div class="tile-half half-bottom">${renderPips(rightVal)}</div>
@@ -48,14 +50,19 @@ export function renderBoardTile(tile, options = {}) {
 
 export function renderHandTile(tile, isMyTurn, isSelected = false, options = {}) {
   if (!tile) return '';
-  const { skinId = null } = options;
+  const { skinId = null, isPlayable = null } = options;
   const leftVal = tile.left !== undefined ? tile.left : 0;
   const rightVal = tile.right !== undefined ? tile.right : 0;
+  const playClass = isMyTurn && isPlayable !== null ? (isPlayable ? 'tile-playable' : 'tile-unplayable') : '';
 
   const customImg = skinId ? skinAssets.getDominoTileAsset(skinId, tile) : null;
   if (customImg) {
     return `
-      <div class="domino-tile hand-tile ${isSelected ? 'selected' : ''} tile-custom"
+      <div class="domino-tile hand-tile ${isSelected ? 'selected' : ''} ${playClass} tile-custom"
+           role="button"
+           tabindex="${isMyTurn ? '0' : '-1'}"
+           aria-pressed="${isSelected ? 'true' : 'false'}"
+           aria-label="Domino [${leftVal}|${rightVal}]"
            data-id="${tile.id || ''}"
            data-left="${leftVal}"
            data-right="${rightVal}"
@@ -66,7 +73,11 @@ export function renderHandTile(tile, isMyTurn, isSelected = false, options = {})
   }
 
   return `
-    <div class="domino-tile hand-tile ${isSelected ? 'selected' : ''}"
+    <div class="domino-tile hand-tile ${isSelected ? 'selected' : ''} ${playClass}"
+         role="button"
+         tabindex="${isMyTurn ? '0' : '-1'}"
+         aria-pressed="${isSelected ? 'true' : 'false'}"
+         aria-label="Domino [${leftVal}|${rightVal}]"
          data-id="${tile.id || ''}"
          data-left="${leftVal}"
          data-right="${rightVal}"
@@ -83,7 +94,8 @@ export function renderDomino(state, options = {}) {
     console.log('[RENDER] Rendering Domino', state);
   }
 
-  if (!state) return '<div class="game-loading">جاري تحميل طاولة الدومينو...</div>';
+  const isAr = i18n.getLanguage() !== 'en';
+  if (!state) return `<div class="game-loading">${isAr ? 'جاري تحميل طاولة الدومينو...' : 'Loading Domino table...'}</div>`;
 
   const myId = state.myPlayerId;
   const isMyTurn = (state.currentTurnPlayerId === myId);
@@ -95,10 +107,12 @@ export function renderDomino(state, options = {}) {
   const canLeft = selectedTile && (isBoardEmpty || selectedTile.left === state.leftEnd || selectedTile.right === state.leftEnd);
   const canRight = selectedTile && (isBoardEmpty || selectedTile.left === state.rightEnd || selectedTile.right === state.rightEnd);
 
+  const isTilePlayable = (t) => isBoardEmpty || t.left === state.leftEnd || t.right === state.leftEnd || t.left === state.rightEnd || t.right === state.rightEnd;
+
   // Check if player has no playable tiles
   const hasPlayableTile = isBoardEmpty
     ? (state.myHand?.length > 0)
-    : (state.myHand || []).some(t => t.left === state.leftEnd || t.right === state.leftEnd || t.left === state.rightEnd || t.right === state.rightEnd);
+    : (state.myHand || []).some(isTilePlayable);
 
   const mySkin = state.room?.players?.find(p => p.id === myId)?.preferences?.gameSkins?.domino || state.preferences?.gameSkins?.domino || 'default';
 
@@ -108,22 +122,28 @@ export function renderDomino(state, options = {}) {
       <div class="game-header">
         <div class="boneyard-pill ${isMyTurn && state.boneyardCount > 0 && !hasPlayableTile ? 'can-draw-boneyard pulse-glow' : ''}"
              id="domino-boneyard-slot"
-             title="${isMyTurn && state.boneyardCount > 0 ? 'اضغط هنا لسحب قطعة من المخزن' : 'مخزن السحب'}">
-          <span class="badge badge-info">🁢 ${i18n.t('dominoBoneyard') || 'السحب (Boneyard)'}: <strong>${state.boneyardCount}</strong></span>
+             role="button"
+             tabindex="${isMyTurn && state.boneyardCount > 0 ? '0' : '-1'}"
+             title="${isMyTurn && state.boneyardCount > 0 ? (isAr ? 'اضغط هنا لسحب قطعة من المخزن' : 'Click to draw from boneyard') : (isAr ? 'مخزن السحب' : 'Boneyard')}">
+          <span class="badge badge-info">🁢 ${i18n.t('dominoBoneyard') || (isAr ? 'المخزن' : 'Boneyard')}: <strong>${state.boneyardCount}</strong></span>
         </div>
 
-        <div class="ends-tracker">
+        <div class="ends-tracker" dir="ltr">
           <span class="end-tag left-end ${canLeft ? 'end-target-legal pulse-target' : ''}"
                 id="domino-target-left"
                 data-side="left"
-                title="${canLeft ? 'اضغط لوضع القطعة على الطرف الأيسر' : 'الطرف الأيسر'}">
-            ◀ الطرف الأيسر: <strong>${state.leftEnd ?? '-'}</strong>
+                role="button"
+                tabindex="${canLeft ? '0' : '-1'}"
+                title="${canLeft ? (isAr ? 'اضغط لوضع القطعة على الطرف الأيسر' : 'Click to place tile on left end') : (isAr ? 'الطرف الأيسر' : 'Left End')}">
+            ◀ ${isAr ? 'يسار' : 'Left'}: <strong>${state.leftEnd ?? '-'}</strong>
           </span>
           <span class="end-tag right-end ${canRight ? 'end-target-legal pulse-target' : ''}"
                 id="domino-target-right"
                 data-side="right"
-                title="${canRight ? 'اضغط لوضع القطعة على الطرف الأيمن' : 'الطرف الأيمن'}">
-            الطرف الأيمن: <strong>${state.rightEnd ?? '-'}</strong> ▶
+                role="button"
+                tabindex="${canRight ? '0' : '-1'}"
+                title="${canRight ? (isAr ? 'اضغط لوضع القطعة على الطرف الأيمن' : 'Click to place tile on right end') : (isAr ? 'الطرف الأيمن' : 'Right End')}">
+            ${isAr ? 'يمين' : 'Right'}: <strong>${state.rightEnd ?? '-'}</strong> ▶
           </span>
         </div>
 
@@ -131,7 +151,7 @@ export function renderDomino(state, options = {}) {
           ${isMyTurn ? `🟢 ${i18n.t('yourTurn')}` : `🕒 ${i18n.t('waitingTurn')}`}
         </div>
 
-        <div class="turn-timer-pill" id="domino-turn-timer">
+        <div class="turn-timer-pill" id="domino-turn-timer" dir="ltr">
           ⏱ <span id="domino-turn-timer-val">--</span>s
         </div>
       </div>
@@ -146,8 +166,8 @@ export function renderDomino(state, options = {}) {
                 <div class="avatar-badge ${opp.avatar || 'avatar1'}"></div>
                 <div class="opponent-info">
                   <span class="opponent-name">${escapeHtml(opp.username)}</span>
-                  <span class="opponent-card-count">🁢 ${opp.tileCount} قطع</span>
-                  <span class="score-pill">النقاط: ${opp.score}</span>
+                  <span class="opponent-card-count">🁢 ${opp.tileCount} ${isAr ? 'قطع' : 'tiles'}</span>
+                  <span class="score-pill">${isAr ? 'النقاط' : 'Score'}: ${opp.score}</span>
                 </div>
               </div>
             </div>
@@ -157,15 +177,15 @@ export function renderDomino(state, options = {}) {
 
       <!-- Center Board: Domino Chain -->
       <div class="game-board domino-center-table">
-        <div class="domino-chain-scroll">
-          <div class="domino-chain" id="domino-chain-container">
-            ${canLeft && !isBoardEmpty ? `<div class="chain-drop-zone drop-left" data-side="left" title="ضع هنا (يسار)">◀</div>` : ''}
+        <div class="domino-chain-scroll" dir="ltr">
+          <div class="domino-chain" id="domino-chain-container" dir="ltr">
+            ${canLeft && !isBoardEmpty ? `<div class="chain-drop-zone drop-left" data-side="left" role="button" tabindex="0" title="${isAr ? 'ضع هنا (يسار)' : 'Place here (Left)'}">◀</div>` : ''}
             ${isBoardEmpty ? `
-              <div class="empty-table-placeholder ${selectedTile ? 'can-drop-first' : ''}" id="domino-empty-table" title="اضغط هنا لوضع أول قطعة">
-                <span>🁢 ${selectedTile ? 'اضغط هنا لوضع أول قطعة دومينو!' : 'اختر قطعة من يدك لبدء السلسلة!'}</span>
+              <div class="empty-table-placeholder ${selectedTile ? 'can-drop-first' : ''}" id="domino-empty-table" title="${isAr ? 'اضغط هنا لوضع أول قطعة' : 'Click to place first tile'}">
+                <span>🁢 ${selectedTile ? (isAr ? 'اضغط هنا لوضع أول قطعة دومينو!' : 'Click here to place the first tile!') : (isAr ? 'اختر قطعة من يدك لبدء السلسلة!' : 'Select a tile from your hand to start!')}</span>
               </div>
             ` : state.board.map(t => renderBoardTile(t, { skinId: mySkin })).join('')}
-            ${canRight && !isBoardEmpty ? `<div class="chain-drop-zone drop-right" data-side="right" title="ضع هنا (يمين)">▶</div>` : ''}
+            ${canRight && !isBoardEmpty ? `<div class="chain-drop-zone drop-right" data-side="right" role="button" tabindex="0" title="${isAr ? 'ضع هنا (يمين)' : 'Place here (Right)'}">▶</div>` : ''}
           </div>
         </div>
       </div>
@@ -174,7 +194,7 @@ export function renderDomino(state, options = {}) {
       <div class="game-actions domino-direct-actions">
         ${isMyTurn && !hasPlayableTile && state.boneyardCount === 0 ? `
           <button id="domino-pass-chip" class="btn btn-sm btn-outline domino-pass-chip pulse-glow">
-            ⏭ ${i18n.t('dominoPassBtn') || 'تمرير الدور (لا توجد حركة)'}
+            ⏭ ${i18n.t('dominoPassBtn') || (isAr ? 'تمرير الدور (لا توجد حركة)' : 'Pass Turn (No Moves)')}
           </button>
         ` : ''}
       </div>
@@ -182,21 +202,21 @@ export function renderDomino(state, options = {}) {
       <!-- Player Hand Area -->
       <div class="player-area">
         <div class="player-hand-label">
-          <span>قطعك (${state.myHand?.length || 0})</span>
+          <span>${isAr ? `قطعك (${state.myHand?.length || 0})` : `Your Tiles (${state.myHand?.length || 0})`}</span>
         </div>
         <div class="player-hand domino-hand-scroll" id="domino-hand-container">
-          ${(state.myHand || []).map(t => renderHandTile(t, isMyTurn, t.id === selectedTileId, { skinId: mySkin })).join('')}
+          ${(state.myHand || []).map(t => renderHandTile(t, isMyTurn, t.id === selectedTileId, { skinId: mySkin, isPlayable: isTilePlayable(t) })).join('')}
         </div>
       </div>
 
       <!-- Pick Side Modal (when tile can be played on both Left and Right) -->
-      <div id="domino-side-modal" class="wild-modal-backdrop">
+      <div id="domino-side-modal" class="wild-modal-backdrop" aria-hidden="true">
         <div class="wild-modal-box">
-          <h3 data-i18n="dominoPickSide">${i18n.t('dominoPickSide') || 'اختر طرف اللعب'}</h3>
-          <p style="color: var(--text-muted); font-size: 0.85rem; margin-bottom: 1rem;">هذه القطعة تطابق كلا طرفي السلسلة، أين تريد وضعها؟</p>
-          <div class="domino-side-btn-group">
-            <button class="btn btn-info side-pick-btn" data-side="left">◀ ${i18n.t('dominoLeft') || 'اليسار'} (${state.leftEnd})</button>
-            <button class="btn btn-primary side-pick-btn" data-side="right">${i18n.t('dominoRight') || 'اليمين'} (${state.rightEnd}) ▶</button>
+          <h3 data-i18n="dominoPickSide">${i18n.t('dominoPickSide') || (isAr ? 'اختر طرف اللعب' : 'Choose Side')}</h3>
+          <p style="color: var(--text-muted); font-size: 0.85rem; margin-bottom: 1rem;">${isAr ? 'هذه القطعة تطابق كلا طرفي السلسلة، أين تريد وضعها؟' : 'This tile matches both ends of the chain. Where would you like to place it?'}</p>
+          <div class="domino-side-btn-group" dir="ltr">
+            <button class="btn btn-info side-pick-btn" data-side="left">◀ ${i18n.t('dominoLeft') || (isAr ? 'اليسار' : 'Left')} (${state.leftEnd})</button>
+            <button class="btn btn-primary side-pick-btn" data-side="right">${i18n.t('dominoRight') || (isAr ? 'اليمين' : 'Right')} (${state.rightEnd}) ▶</button>
           </div>
         </div>
       </div>

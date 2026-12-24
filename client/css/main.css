@@ -227,16 +227,17 @@ a:hover {
 .nav-links {
   display: flex;
   align-items: center;
-  gap: 1.25rem;
+  gap: clamp(0.25rem, 0.9vw, 1rem);
   list-style: none;
 }
 
 .nav-link {
   color: var(--text-muted);
   font-weight: 600;
-  font-size: 0.95rem;
-  padding: 0.4rem 0.8rem;
+  font-size: clamp(0.84rem, 0.95vw, 0.94rem);
+  padding: 0.38rem clamp(0.45rem, 0.7vw, 0.78rem);
   border-radius: var(--radius-sm);
+  white-space: nowrap;
   transition: var(--transition);
 }
 
@@ -707,6 +708,32 @@ a:hover {
   outline: none;
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-glow);
+}
+
+.form-control:disabled {
+  opacity: 0.62;
+  cursor: not-allowed;
+  background: rgba(15, 23, 42, 0.55);
+}
+
+/* Prevent Chrome bright-white autofill clash in dark mode */
+[data-theme="dark"] .form-control:-webkit-autofill,
+[data-theme="dark"] .form-control:-webkit-autofill:hover,
+[data-theme="dark"] .form-control:-webkit-autofill:focus {
+  -webkit-box-shadow: 0 0 0 1000px #151e32 inset !important;
+  -webkit-text-fill-color: #f8fafc !important;
+  caret-color: #f8fafc !important;
+  transition: background-color 5000s ease-in-out 0s;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+.modal-footer .modal-close-btn.btn-outline {
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--text);
 }
 
 @media (max-width: 600px) {

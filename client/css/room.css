@@ -99,6 +99,14 @@
   overflow: hidden;
 }
 
+.room-main-content.no-sidebar {
+  grid-template-columns: 1fr !important;
+}
+
+.room-main-content.no-sidebar .room-sidebar {
+  display: none !important;
+}
+
 /* Left / Main Game Stage */
 .room-game-stage {
   display: flex;
@@ -112,6 +120,12 @@
 }
 
 @media (max-width: 900px) {
+  .room-page-layout {
+    height: auto;
+    min-height: calc(100dvh - 56px);
+    overflow: visible;
+  }
+
   .mobile-only-btn {
     display: inline-flex;
     align-items: center;
@@ -126,14 +140,16 @@
     display: flex;
     flex-direction: column;
     height: auto;
+    max-height: none;
     min-height: calc(100dvh - 60px);
     overflow: visible;
   }
 
   .room-game-stage {
-    min-height: 480px;
+    min-height: 440px;
     padding: 0.4rem;
     width: 100%;
+    overflow: visible;
   }
 
   .room-sidebar {
@@ -163,6 +179,14 @@
     grid-template-columns: 1fr 280px !important;
     height: calc(100dvh - 44px) !important;
     overflow: hidden !important;
+  }
+
+  .room-main-content.no-sidebar {
+    grid-template-columns: 1fr !important;
+  }
+
+  .room-main-content.no-sidebar .room-sidebar {
+    display: none !important;
   }
 
   .room-game-stage {
@@ -554,13 +578,28 @@
 }
 
 .winner-score-pill {
-  padding: 0.35rem 0.75rem;
+  padding: 0.4rem 0.75rem;
   background: rgba(255, 255, 255, 0.06);
   border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 6px;
+  border-radius: 8px;
   font-size: 0.88rem;
   display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.2rem 0.35rem;
+}
+
+@media (max-width: 520px) {
+  .winner-scores-grid {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .winner-score-pill {
+    width: 100%;
+    justify-content: center;
+    font-size: 0.84rem;
+  }
 }
 
 /* Docked Action Footer: ALWAYS visible at bottom */

@@ -128,7 +128,14 @@ export function broadcastRoomState(room) {
   }
   if (room.gameType === 'zombie' && !room.onZombieFrame) {
     room.onZombieFrame = (r, frame) => {
-      if (ioInstance) ioInstance.to(`room:${r.id}`).emit(SOCKET_EVENTS.ZOMBIE_FRAME, frame);
+      if (!ioInstance) return;
+      const target = ioInstance.to(`room:${r.id}`).compress(false);
+      // Use volatile for routine motion frames so slow links never queue up lag spikes; keep reliable when events exist
+      if (frame.events && frame.events.length > 0) {
+        target.emit(SOCKET_EVENTS.ZOMBIE_FRAME, frame);
+      } else {
+        target.volatile.emit(SOCKET_EVENTS.ZOMBIE_FRAME, frame);
+      }
     };
   }
   if (!room.onMatchFinished) {
@@ -595,7 +602,13 @@ export function setupSocketServer(httpServer) {
 
         if (room.gameType === 'zombie' && !room.onZombieFrame) {
           room.onZombieFrame = (r, frame) => {
-            if (ioInstance) ioInstance.to(`room:${r.id}`).emit(SOCKET_EVENTS.ZOMBIE_FRAME, frame);
+            if (!ioInstance) return;
+            const target = ioInstance.to(`room:${r.id}`).compress(false);
+            if (frame.events && frame.events.length > 0) {
+              target.emit(SOCKET_EVENTS.ZOMBIE_FRAME, frame);
+            } else {
+              target.volatile.emit(SOCKET_EVENTS.ZOMBIE_FRAME, frame);
+            }
           };
         }
         if (!room.onMatchFinished) {

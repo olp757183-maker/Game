@@ -807,7 +807,11 @@ export class ZombieGame {
         for (let bi = 0; bi < p.blades; bi++) {
           const ba = p.bladeAngle + (bi / p.blades) * Math.PI * 2;
           const bx = p.x + Math.cos(ba) * 56, by = p.y + Math.sin(ba) * 56;
-          for (const z of this.zombies) if (z.hp > 0 && Math.hypot(z.x - bx, z.y - by) < z.r + 12) this.damageZombie(z, (20 + p.blades * 5) * p.damageMult * dt * 6, p, false, ba);
+          for (const z of this.zombies) {
+            if (z.hp <= 0) continue;
+            const dx = z.x - bx, dy = z.y - by, rr = z.r + 12;
+            if (dx * dx + dy * dy < rr * rr) this.damageZombie(z, (20 + p.blades * 5) * p.damageMult * dt * 6, p, false, ba);
+          }
         }
       }
       if (p.lightningLvl > 0) {
@@ -959,7 +963,8 @@ export class ZombieGame {
       }
     }
 
-    // Bullets
+    // Bullets (cap active count to prevent late-wave CPU/bandwidth spikes)
+    if (this.bullets.length > 130) this.bullets.splice(0, this.bullets.length - 130);
     for (let i = this.bullets.length - 1; i >= 0; i--) {
       const b = this.bullets[i];
       b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt;
@@ -969,9 +974,11 @@ export class ZombieGame {
         this.bullets.splice(i, 1); continue;
       }
       let destroyed = false;
+      const bPad = b.burn ? 12 : 6;
       for (const z of this.zombies) {
         if (z.hp <= 0 || b.hitSet.has(z)) continue;
-        if (Math.hypot(z.x - b.x, z.y - b.y) < z.r + (b.burn ? 12 : 6)) {
+        const dx = z.x - b.x, dy = z.y - b.y, rr = z.r + bPad;
+        if (dx * dx + dy * dy < rr * rr) {
           b.hitSet.add(z);
           if (b.explosive) { this.explodeAt(b.x, b.y, b.explosive, b.dmg, b.owner); destroyed = true; break; }
           if (b.burn) { z.burnTimer = 2.6; z.burnOwner = b.owner; }
@@ -1089,12 +1096,23 @@ export class ZombieGame {
       }
     }
 
-    // XP Gems
+    // XP Gems (merge excess gems so payload stays compact)
+    while (this.gems.length > 140) {
+      const removed = this.gems.shift();
+      if (this.gems.length > 0 && removed) this.gems[this.gems.length - 1].val += removed.val;
+    }
     for (let i = this.gems.length - 1; i >= 0; i--) {
       const g = this.gems[i]; g.life -= dt; if (g.life <= 0) { this.gems.splice(i, 1); continue; }
-      let puller = null, bestD = Infinity;
-      for (const p of this.players) { if (p.downed) continue; const d = Math.hypot(p.x - g.x, p.y - g.y); if (d < p.magnet && d < bestD) { bestD = d; puller = p; } }
+      let puller = null, bestDSq = Infinity;
+      for (const p of this.players) {
+        if (p.downed) continue;
+        const dx = p.x - g.x, dy = p.y - g.y;
+        const dSq = dx * dx + dy * dy;
+        const mSq = p.magnet * p.magnet;
+        if (dSq < mSq && dSq < bestDSq) { bestDSq = dSq; puller = p; }
+      }
       if (puller) {
+        const bestD = Math.sqrt(bestDSq);
         const a = Math.atan2(puller.y - g.y, puller.x - g.x);
         const spd = 400 + (1 - bestD / puller.magnet) * 300;
         g.x += Math.cos(a) * spd * dt; g.y += Math.sin(a) * spd * dt;
@@ -1138,7 +1156,7 @@ export class ZombieGame {
       players: this.players.map(p => ({
         id: p.id, username: p.username, isBot: p.isBot,
         uCol: p.uniformCol, hCol: p.helmetCol, aCol: p.accentCol,
-        x: Math.round(p.x), y: Math.round(p.y),
+        x: Math.round(p.x), y: Math.round(p.y), spd: Math.round(p.speed),
         a: Number(p.aimAngle.toFixed(2)), wp: Number(p.walkPhase.toFixed(1)),
         rec: Number(p.recoil.toFixed(1)), mf: p.muzzleFlash > 0 ? 1 : 0,
         hp: Math.ceil(p.hp), maxHp: p.maxHp,
@@ -1151,21 +1169,28 @@ export class ZombieGame {
         weps: p.weapons.map(w => ({ id: w.id, u: w.upgrades })),
         sks: p.skills
       })),
-      zombies: this.zombies.map(z => ({
-        id: z.id, k: z.kind, x: Math.round(z.x), y: Math.round(z.y), r: z.r,
-        a: Number(z.angle.toFixed(2)), wp: Number(z.walkPhase.toFixed(1)),
-        hp: Math.ceil(z.hp), mhp: Math.ceil(z.maxHp),
-        hf: z.hitFlash > 0 ? 1 : 0, sl: z.slowTimer > 0 ? 1 : 0,
-        bs: z.isBoss ? 1 : 0,
-        sk: z.skin, sh: z.shirt, ey: z.eye,
-        lx: z.leapState ? Math.round(z.leapState.ex) : null,
-        ly: z.leapState ? Math.round(z.leapState.ey) : null
-      })),
-      bullets: this.bullets.map(b => ({
-        x: Math.round(b.x), y: Math.round(b.y), a: Number(b.angle.toFixed(2)),
-        c: b.color, bn: b.burn ? 1 : 0, ex: b.explosive ? 1 : 0, cr: b.isCrit ? 1 : 0
-      })),
-      eBullets: this.enemyBullets.map(eb => ({ x: Math.round(eb.x), y: Math.round(eb.y), r: eb.r, c: eb.color })),
+      zombies: this.zombies.map(z => {
+        const obj = {
+          id: z.id, k: z.kind, x: Math.round(z.x), y: Math.round(z.y),
+          a: Number(z.angle.toFixed(2)), wp: Number(z.walkPhase.toFixed(1)),
+          hp: Math.ceil(z.hp), mhp: Math.ceil(z.maxHp)
+        };
+        if (z.hitFlash > 0) obj.hf = 1;
+        if (z.slowTimer > 0) obj.sl = 1;
+        if (z.isBoss) {
+          obj.bs = 1; obj.r = z.r; obj.sk = z.skin; obj.sh = z.shirt; obj.ey = z.eye;
+          if (z.leapState) { obj.lx = Math.round(z.leapState.ex); obj.ly = Math.round(z.leapState.ey); }
+        }
+        return obj;
+      }),
+      bullets: this.bullets.map(b => {
+        const obj = { x: Math.round(b.x), y: Math.round(b.y), vx: Math.round(b.vx), vy: Math.round(b.vy), a: Number(b.angle.toFixed(2)), c: b.color };
+        if (b.burn) obj.bn = 1;
+        if (b.explosive) obj.ex = 1;
+        if (b.isCrit) obj.cr = 1;
+        return obj;
+      }),
+      eBullets: this.enemyBullets.map(eb => ({ x: Math.round(eb.x), y: Math.round(eb.y), vx: Math.round(eb.vx), vy: Math.round(eb.vy), r: eb.r, c: eb.color })),
       gems: this.gems.map(g => ({ x: Math.round(g.x), y: Math.round(g.y), r: g.r, c: g.color })),
       turrets: this.turrets.map(t => ({ x: Math.round(t.x), y: Math.round(t.y), a: Number(t.angle.toFixed(2)), c: t.color, mf: t.muzzleFlash > 0 ? 1 : 0 })),
       drones: this.drones.map(d => ({ x: Math.round(d.x), y: Math.round(d.y), c: d.color })),

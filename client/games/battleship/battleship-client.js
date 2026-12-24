@@ -389,9 +389,9 @@ export class BattleshipClient {
       this.camPitch = isPortrait ? 0.94 : 0.78;
     } else {
       this.desiredTargetX = 0;
-      this.desiredCamDist = isPortrait ? 64 : 38;
+      this.desiredCamDist = isPortrait ? 82 : 38;
       this.camYaw = 0;
-      this.camPitch = isPortrait ? 0.85 : 0.72;
+      this.camPitch = isPortrait ? 0.88 : 0.72;
     }
     this.container.querySelectorAll('.bs-cam-pill').forEach(btn => {
       btn.classList.toggle('active', btn.getAttribute('data-focus') === mode);
@@ -452,12 +452,16 @@ export class BattleshipClient {
       gl.attachShader(p, comp(gl.VERTEX_SHADER, vsSrc));
       gl.attachShader(p, comp(gl.FRAGMENT_SHADER, fsSrc));
       gl.linkProgram(p);
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+        throw new Error(gl.getProgramInfoLog(p) || 'Shader program link error');
+      }
       return p;
     };
 
-    // Approved Stylized-Balanced 3D Ocean Shader
+    // Approved Stylized-Balanced 3D Ocean Shader (matched precision mediump across VS & FS for WebGL1!)
     this.oceanProg = createProgram(
-      `attribute vec2 aXZ;
+      `precision mediump float;
+       attribute vec2 aXZ;
        uniform mat4 uVP;
        uniform float uTime;
        varying vec3 vPos;
@@ -527,7 +531,8 @@ export class BattleshipClient {
     );
 
     this.meshProg = createProgram(
-      `attribute vec3 aPos;
+      `precision mediump float;
+       attribute vec3 aPos;
        attribute vec3 aNorm;
        attribute vec3 aCol;
        uniform mat4 uModel;
@@ -890,7 +895,7 @@ export class BattleshipClient {
           const curDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
           if (curDist > 10) {
             const scale = this.pinchStartDist / curDist;
-            this.desiredCamDist = Math.max(18, Math.min(68, this.pinchStartCamDist * scale));
+            this.desiredCamDist = Math.max(18, Math.min(92, this.pinchStartCamDist * scale));
           }
           return;
         }
@@ -952,7 +957,7 @@ export class BattleshipClient {
 
     this._onWheel = (e) => {
       e.preventDefault();
-      this.desiredCamDist = Math.max(18, Math.min(68, this.desiredCamDist + e.deltaY * 0.025));
+      this.desiredCamDist = Math.max(18, Math.min(92, this.desiredCamDist + e.deltaY * 0.025));
     };
     this.canvas?.addEventListener('wheel', this._onWheel, { passive: false });
 

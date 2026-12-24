@@ -497,15 +497,37 @@ img, video, canvas, svg, iframe, table, input, textarea, select {
     font-size: 1rem;
   }
 
-  /* Domino Controls */
+  /* Domino Controls (preserve horizontal non-doubles vs vertical doubles with zero squishing!) */
   .domino-tile.board-tile {
-    width: clamp(30px, 7vw, 42px);
-    height: clamp(60px, 14vw, 84px);
+    flex-shrink: 0;
+  }
+
+  .domino-tile.board-tile.tile-horizontal {
+    width: clamp(56px, 14.5vw, 76px);
+    height: clamp(28px, 7.25vw, 38px);
+  }
+
+  .domino-tile.board-tile.tile-double,
+  .domino-tile.board-tile.tile-vertical {
+    width: clamp(28px, 7.25vw, 38px);
+    height: clamp(56px, 14.5vw, 76px);
+  }
+
+  .domino-tile.board-tile .pips-grid {
+    width: 18px;
+    height: 18px;
+    gap: 1px;
+  }
+
+  .domino-tile.board-tile .pip {
+    width: 4px;
+    height: 4px;
   }
 
   .domino-tile.hand-tile {
     width: clamp(36px, 8.5vw, 48px);
     height: clamp(72px, 17vw, 96px);
+    flex-shrink: 0;
   }
 
   .pips-grid {

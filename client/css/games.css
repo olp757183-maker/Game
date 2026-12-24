@@ -3777,8 +3777,8 @@
 
 @media (max-width: 768px) {
   .zombie-stage-wrap {
-    height: calc(100dvh - 76px);
-    min-height: 420px;
+    height: calc(100dvh - 144px);
+    min-height: 390px;
     max-height: none;
     border-radius: 10px;
   }
@@ -3849,8 +3849,8 @@
 
   /* Battleship 3D Mobile Portrait Optimization */
   .battleship-stage-wrap {
-    height: calc(100dvh - 76px);
-    min-height: 430px;
+    height: calc(100dvh - 144px);
+    min-height: 390px;
     max-height: none;
     border-radius: 10px;
   }
